@@ -53,22 +53,29 @@ final class OcrSweepSelection {
             return;
         }
         MultilingualOcrRecognizer.Region touched = MultilingualOcrRecognizer.regionAt(regions, x, y, tolerance);
-        if (touched != null && (distant(touched) || sources.size() >= 64)) clear();
-        if (touched == null && !picked.isEmpty()) {
-            if (!precise) clear();
-            else {
-                Rect nearby = bounds(); int gap = Math.max(nearby.height() * 2, Math.round(tolerance * 2));
-                nearby.inset(-gap, -gap);
-                if (!nearby.contains(Math.round(x), Math.round(y))) clear();
+        if (touched == null) {
+            if (!picked.isEmpty()) {
+                if (!precise) clear();
+                else {
+                    Rect nearby = bounds();
+                    int unitH = lineUnit(nearby);
+                    int padX = Math.max(unitH, Math.round(tolerance));
+                    int padY = Math.max(Math.round(unitH * 0.75f), Math.round(tolerance));
+                    nearby.inset(-padX, -padY);
+                    if (!nearby.contains(Math.round(x), Math.round(y))) clear();
+                }
             }
+            if (picked.isEmpty()) hasPoint = false;
+            return;
         }
-        if (touched != null) automatic = touched;
-        if (touched != null || (precise && automatic != null))
-            updateRub((touched != null ? touched : automatic).bounds, x, y, tolerance);
+        if (distant(touched) || sources.size() >= 64) clear();
+        automatic = touched;
+        updateRub(touched.bounds, x, y, tolerance);
         // Include every crossed symbol, even when Android coalesces a fast sweep
         // into just an endpoint. Returning across it never removes an endpoint.
         if (hasPoint && Math.hypot(x-lastX, y-lastY) > 0.5f) {
             for (MultilingualOcrRecognizer.Region region : regions) {
+                if (distant(region)) continue;
                 if (region.symbols.isEmpty()) {
                     if (intersects(region.bounds, lastX, lastY, x, y)
                             && MultilingualOcrRecognizer.regionAt(regions,region.bounds.exactCenterX(),region.bounds.exactCenterY(),0)==region) add(region, -1);
@@ -79,7 +86,7 @@ final class OcrSweepSelection {
                 }
             }
         }
-        if (touched != null) add(touched, symbolAt(touched, x, y));
+        add(touched, symbolAt(touched, x, y));
         lastX = x; lastY = y; hasPoint = true; rebuild();
     }
 
@@ -149,11 +156,20 @@ final class OcrSweepSelection {
         return dx*dx+dy*dy;
     }
 
+    private int lineUnit(Rect fallback) {
+        if (automatic != null && automatic.bounds.height() > 0) return automatic.bounds.height();
+        int h = 0;
+        for (MultilingualOcrRecognizer.Region r : picked) h = Math.max(h, r.bounds.height());
+        return h > 0 ? h : fallback.height();
+    }
+
     private boolean distant(MultilingualOcrRecognizer.Region region) {
         if (picked.isEmpty()) return false;
-        Rect nearby = bounds(); int gap = Math.max(region.bounds.height(), nearby.height()) * 2;
-        nearby.inset(-gap, -gap);
-        return !Rect.intersects(nearby, region.bounds);
+        Rect nearby = bounds();
+        int unitH = Math.max(region.bounds.height(), lineUnit(nearby));
+        int dx = Math.max(0, Math.max(nearby.left - region.bounds.right, region.bounds.left - nearby.right));
+        int dy = Math.max(0, Math.max(nearby.top - region.bounds.bottom, region.bounds.top - nearby.bottom));
+        return dy > unitH * 1.5f || dx > unitH * 2f;
     }
 
     private void add(MultilingualOcrRecognizer.Region region, int symbol) {
@@ -308,10 +324,7 @@ final class OcrSweepSelection {
         for (MultilingualOcrRecognizer.Region region : ordered) {
             if (previous != null) {
                 if (Math.abs(previous.bounds.centerY()-region.bounds.centerY()) > Math.min(previous.bounds.height(), region.bounds.height())/2)text.append('\n');
-                else if (!cjk(previous.text.codePointBefore(previous.text.length())) || !cjk(region.text.codePointAt(0))) {
-                    float unit = Math.min(previous.bounds.height(), region.bounds.height());
-                    if (region.bounds.left-previous.bounds.right >= Math.max(1, unit/6)) text.append(' ');
-                }
+                else if (needsSpace(previous, region)) text.append(' ');
             }
             text.append(region.text); quality += region.quality; previous = region;
         }
@@ -319,8 +332,40 @@ final class OcrSweepSelection {
         for (MultilingualOcrRecognizer.Region region : ordered) combined.selectedBounds.add(new Rect(region.bounds));
         combined.quality = quality / picked.size(); combined.boundedRange = true; return combined;
     }
+    private static boolean needsSpace(MultilingualOcrRecognizer.Region previous, MultilingualOcrRecognizer.Region region) {
+        if (previous.text.isEmpty() || region.text.isEmpty()) return false;
+        int prevCp = previous.text.codePointBefore(previous.text.length());
+        int nextCp = region.text.codePointAt(0);
+        if (Character.isWhitespace(prevCp) || Character.isWhitespace(nextCp)) return false;
+        boolean prevCjk = cjk(prevCp), nextCjk = cjk(nextCp);
+        if (prevCjk && nextCjk) return false;
+        if (isClosingPunct(nextCp) || isOpeningPunct(prevCp)) return false;
+        int gap = region.bounds.left - previous.bounds.right;
+        float unit = Math.min(previous.bounds.height(), region.bounds.height());
+        if (isJoinerPunct(prevCp) || isJoinerPunct(nextCp)) return gap >= Math.max(1f, unit / 6f);
+        if (prevCjk || nextCjk) return gap >= Math.max(1f, unit / 8f);
+        if (isClosingPunct(prevCp)) return true;
+        return gap > -Math.max(2f, unit / 6f);
+    }
+
     private static boolean cjk(int codePoint) {
-        return (codePoint>=0x3040 && codePoint<=0x30ff) || (codePoint>=0x3400 && codePoint<=0x9fff)
-                || (codePoint>=0xac00 && codePoint<=0xd7af) || (codePoint>=0x20000 && codePoint<=0x323af);
+        return (codePoint>=0x3000 && codePoint<=0x30ff) || (codePoint>=0x3400 && codePoint<=0x9fff)
+                || (codePoint>=0xac00 && codePoint<=0xd7af) || (codePoint>=0xf900 && codePoint<=0xfaff)
+                || (codePoint>=0xff00 && codePoint<=0xff60) || (codePoint>=0xffe0 && codePoint<=0xffe6)
+                || (codePoint>=0x20000 && codePoint<=0x323af);
+    }
+
+    private static boolean isClosingPunct(int cp) {
+        return cp == ',' || cp == '.' || cp == '!' || cp == '?' || cp == ';' || cp == ':'
+                || cp == ')' || cp == ']' || cp == '}' || cp == '%';
+    }
+
+    private static boolean isOpeningPunct(int cp) {
+        return cp == '(' || cp == '[' || cp == '{' || cp == '$' || cp == '£' || cp == '€'
+                || cp == '¥' || cp == '#' || cp == '@';
+    }
+
+    private static boolean isJoinerPunct(int cp) {
+        return cp == '-' || cp == ''' || cp == '’' || cp == '/' || cp == '"';
     }
 }
