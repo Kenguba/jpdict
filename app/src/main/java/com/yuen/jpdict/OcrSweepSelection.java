@@ -49,9 +49,12 @@ final class OcrSweepSelection {
         MultilingualOcrRecognizer.Region touched = MultilingualOcrRecognizer.regionAt(regions, x, y, tolerance);
         if (touched != null && (distant(touched) || sources.size() >= 64)) clear();
         if (touched == null && !picked.isEmpty()) {
-            Rect nearby = bounds(); int gap = Math.max(nearby.height() * 2, Math.round(tolerance * 2));
-            nearby.inset(-gap, -gap);
-            if (!nearby.contains(Math.round(x), Math.round(y))) clear();
+            if (!precise) clear();
+            else {
+                Rect nearby = bounds(); int gap = Math.max(nearby.height() * 2, Math.round(tolerance * 2));
+                nearby.inset(-gap, -gap);
+                if (!nearby.contains(Math.round(x), Math.round(y))) clear();
+            }
         }
         if (touched != null) automatic = touched;
         if (hasPoint && touched != null && !precise) {

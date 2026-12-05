@@ -115,7 +115,7 @@ public class FloatingService extends Service {
                     .edit()
                     .putString("last_action", action)
                     .putLong("last_action_time", System.currentTimeMillis())
-                    .commit();
+                    .apply();
         } catch (Throwable ignored) {}
     }
 
@@ -830,7 +830,8 @@ public class FloatingService extends Service {
 
     private void openOcrLookupPopup(String q) {
         if (routeThirdPartyLookup(q, false, false)) return;
-        dispatchLookupOverlay(q, false);
+        markAction("INTENT_SHOW_LOOKUP_OVERLAY:" + q);
+        openLookupHost(q, false, LOOKUP_MODE_FLOAT);
     }
 
     private void dispatchLookupOverlay(String q, boolean returnToSearch) {

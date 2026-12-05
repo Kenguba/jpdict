@@ -19,6 +19,7 @@ final class ScreenCaptureFrames implements AutoCloseable {
     private final Handler callbackHandler;
     private volatile boolean closed;
     private Image latest;
+    private long latestAt;
     private RuntimeException failure;
 
     ScreenCaptureFrames(int width, int height, Handler handler) {
@@ -27,32 +28,40 @@ final class ScreenCaptureFrames implements AutoCloseable {
         // discard queued older frames without blocking the display producer.
         reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3);
         thread.start(); worker = new Handler(thread.getLooper());
-        reader.setOnImageAvailableListener(source -> {
-            if (closed) return;
-            try {
-                Image next = source.acquireLatestImage();
-                if (next == null) return;
-                if (latest != null) latest.close();
-                latest = next;
-                failure = null;
-            } catch (RuntimeException error) {
-                failure = error;
-            }
-        }, worker);
+        reader.setOnImageAvailableListener(this::drainLatest, worker);
+    }
+
+    private void drainLatest(ImageReader source) {
+        if (closed) return;
+        try {
+            Image next = source.acquireLatestImage();
+            if (next == null) return;
+            if (latest != null) latest.close();
+            latest = next;
+            latestAt = android.os.SystemClock.elapsedRealtimeNanos();
+            failure = null;
+        } catch (RuntimeException error) {
+            failure = error;
+        }
     }
 
     Surface surface() { return reader.getSurface(); }
 
-    // Native Image buffers never leave this worker: a new frame or close cannot
-    // invalidate a buffer while its pixels are being copied. Static screens keep
-    // the last native frame, while each OCR request owns its independent bitmap.
     void copyLatest(Rect crop, CopyCallback callback) {
+        long requestedAt = android.os.SystemClock.elapsedRealtimeNanos();
         if (closed || !worker.post(() -> {
             if (closed) { deliver(callback, null, new IllegalStateException("屏幕捕获已关闭"), false); return; }
+            drainLatest(reader);
             if (failure != null) { deliver(callback, null, failure, true); return; }
-            if (latest == null) { deliver(callback, null, null, true); return; }
-            try { deliver(callback, copy(latest, crop), null, false); }
-            catch (Exception error) { deliver(callback, null, error, false); }
+            if (latest == null || (requestedAt - latestAt > 1_500_000_000L && latestAt > 0)) {
+                if (latest != null) { latest.close(); latest = null; }
+                deliver(callback, null, null, true); return;
+            }
+            try {
+                Bitmap bitmap = copy(latest, crop);
+                latest.close(); latest = null;
+                deliver(callback, bitmap, null, false);
+            } catch (Exception error) { deliver(callback, null, error, false); }
         })) deliver(callback, null, new IllegalStateException("屏幕捕获已关闭"), false);
     }
 
@@ -66,19 +75,17 @@ final class ScreenCaptureFrames implements AutoCloseable {
         int width = image.getWidth(), height = image.getHeight(), pixelStride = plane.getPixelStride();
         int padding = plane.getRowStride() - pixelStride * width;
         Bitmap padded = Bitmap.createBitmap(width + padding / pixelStride, height, Bitmap.Config.ARGB_8888);
-        Bitmap full = null, result = null;
+        Bitmap result = null;
         try {
             padded.copyPixelsFromBuffer(buffer);
-            full = Bitmap.createBitmap(padded, 0, 0, width, height);
-            if (crop == null) { result = full; return result; }
-            int left = Math.max(0, Math.min(crop.left, width - 1));
-            int top = Math.max(0, Math.min(crop.top, height - 1));
-            int cropWidth = Math.max(1, Math.min(crop.width(), width - left));
-            int cropHeight = Math.max(1, Math.min(crop.height(), height - top));
-            result = Bitmap.createBitmap(full, left, top, cropWidth, cropHeight);
+            if (crop == null && padding == 0) { result = padded; return result; }
+            int left = crop == null ? 0 : Math.max(0, Math.min(crop.left, width - 1));
+            int top = crop == null ? 0 : Math.max(0, Math.min(crop.top, height - 1));
+            int cropWidth = crop == null ? width : Math.max(1, Math.min(crop.width(), width - left));
+            int cropHeight = crop == null ? height : Math.max(1, Math.min(crop.height(), height - top));
+            result = Bitmap.createBitmap(padded, left, top, cropWidth, cropHeight);
             return result;
         } finally {
-            if (full != null && full != result && full != padded) full.recycle();
             if (padded != result) padded.recycle();
         }
     }

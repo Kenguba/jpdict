@@ -43,9 +43,7 @@ final class OcrPickupController implements AutoCloseable {
     private boolean armed, waiting, released, closed, dragging, captureVisible, refining;
     private float aimX, aimY;
     private final Rect aimBubble = new Rect();
-    private final Runnable timeout = () -> {
-        if (!lookupPreview()) fail("OCR 处理超时，请缩小选区或稍后重试");
-    };
+    private final Runnable timeout = () -> fail("OCR 处理超时，请缩小选区或稍后重试");
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent intent) {
             if (closed) return;
@@ -82,19 +80,17 @@ final class OcrPickupController implements AutoCloseable {
             if (intent.getBooleanExtra("refined", false)) {
                 if (!refining) return;
                 String text = intent.getStringExtra("text");
-                // The selected preview is from this session and its actual
-                // swept bounds. Empty/failed fine OCR must not discard it.
-                if ((text == null || text.trim().isEmpty()) && selected != null) text = selected.text;
                 String error = intent.getStringExtra("error");
-                cancel();
-                if (text != null && !text.trim().isEmpty()) host.lookup(text);
+                if (error == null && (text == null || text.trim().isEmpty()) && selected != null) text = selected.text;
+                armed = false; cancel();
+                if (error == null && text != null && !text.trim().isEmpty()) host.lookup(text);
                 else if (error != null) Toast.makeText(context, error, Toast.LENGTH_LONG).show();
                 else Toast.makeText(context, "准星附近没有文字，请对准文字重试", Toast.LENGTH_SHORT).show();
                 return;
             }
             String error = intent.getStringExtra("error");
             if (error != null) {
-                if (!lookupPreview()) fail(error);
+                fail(error);
                 return;
             }
             if (refining || !waiting) return;
@@ -201,7 +197,7 @@ final class OcrPickupController implements AutoCloseable {
                     sweep.clear(); path.clear(); selected = null; dwell.reset();
                 }
                 showOverlay();
-                if (!armed || (waiting && regions.isEmpty())) recordPoint();
+                if (armed && waiting && regions.isEmpty()) recordPoint();
                 if (!ocrRequested) {
                     long remaining = dwell.move(aimX, aimY, event.getEventTime());
                     main.removeCallbacks(activate); main.postAtTime(activate, event.getEventTime()+remaining);
@@ -274,7 +270,7 @@ final class OcrPickupController implements AutoCloseable {
                 && language == OcrLanguageSettings.Language.ENGLISH);
         captureVisible = false;
         sweep.clear(); regions.clear(); selected = null;
-        if (immediatelyRelease) path.clear();
+        path.clear();
         if (path.isEmpty()) recordPoint();
         showOverlay();
         session = SystemClock.elapsedRealtimeNanos();
@@ -386,6 +382,7 @@ final class OcrPickupController implements AutoCloseable {
         lp.gravity = Gravity.TOP | Gravity.START;
         if (Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= 30
                 ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        if (Build.VERSION.SDK_INT >= 30) lp.setFitInsetsTypes(0);
         return lp;
     }
     private void finish() {
@@ -411,19 +408,16 @@ final class OcrPickupController implements AutoCloseable {
         main.removeCallbacks(timeout); main.postDelayed(timeout, OCR_TIMEOUT_MS);
         if (overlay != null) overlay.invalidate();
     }
-    private boolean lookupPreview() {
-        if (!refining || selected == null || selected.text.trim().isEmpty()) return false;
-        String text = selected.text; cancel(); host.lookup(text); return true;
-    }
     private void fail(String error) { cancel(); Toast.makeText(context, error, Toast.LENGTH_LONG).show(); }
     void cancel() {
         if (stopTouch != null) { stopTouch.run(); stopTouch = null; }
         if (armed && MainActivity.ScreenCaptureService.READY) context.startService(new Intent(context, MainActivity.ScreenCaptureService.class)
                 .setAction(MainActivity.ScreenCaptureService.ACT_OCR_CANCEL).putExtra("session", session));
+        sweep.clear(); selected = null;
         hideOverlay();
         armed = waiting = released = pendingAuthorization = dragging = captureVisible = refining = false; session++; gestureGeneration++;
-        hideJoystick(); sweep.clear();
-        main.removeCallbacks(timeout); regions.clear(); path.clear(); selected = null;
+        hideJoystick();
+        main.removeCallbacks(timeout); regions.clear(); path.clear();
     }
     @Override public void close() { closed = true; cancel(); main.removeCallbacksAndMessages(null); context.unregisterReceiver(receiver); }
     private final class SelectionView extends View {
@@ -450,11 +444,11 @@ final class OcrPickupController implements AutoCloseable {
         void attachPointer() {
             IBinder token = host.anchor().getWindowToken();
             if (markerParams.token != token && marker.getParent() != null) wm.removeViewImmediate(marker);
-            int y = Math.round(aimY-aimBubble.exactCenterY());
-            boolean changed = markerParams.y != y || markerParams.width != aimBubble.width()
+            int x = Math.round(aimX-aimBubble.exactCenterX()), y = Math.round(aimY-aimBubble.exactCenterY());
+            boolean changed = markerParams.x != x || markerParams.y != y || markerParams.width != aimBubble.width()
                     || markerParams.height != aimBubble.height();
             markerParams.token = token;
-            markerParams.y = y;
+            markerParams.x = x; markerParams.y = y;
             markerParams.width = aimBubble.width(); markerParams.height = aimBubble.height();
             if (marker.getParent() == null) {
                 marker.setAlpha(getAlpha()); wm.addView(marker, markerParams);
@@ -483,8 +477,8 @@ final class OcrPickupController implements AutoCloseable {
             // erase letters from the input before OCR can read them.
             pointerPaint.setColor(selected == null ? 0x66168af2 : 0x6600a777);
             marker.invalidate();
-            if (!captureVisible || (waiting && released)) { canvas.restore(); return; }
-            String tip = waiting ? "识别中 · 继续按住并拖动" : selected == null ? "移动准星对准文字 · 松手取词" : mode.label+" · 可来回划选 · 松手查词";
+            if (!captureVisible) { canvas.restore(); return; }
+            String tip = waiting ? (released ? "正在查词…" : "识别中 · 继续按住并拖动") : selected == null ? "移动准星对准文字 · 松手取词" : mode.label+" · 可来回划选 · 松手查词";
             paint.setTextSize(12*density);
             float width = paint.measureText(tip) + 24*density;
             float left = Math.max(8*density, Math.min(aimX-width/2, getWidth()-width-8*density));
