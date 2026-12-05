@@ -15,6 +15,16 @@
 | **构建、版本、ABI、签名与 Release** | [`.agents/skills/jpdict-release/SKILL.md`](.agents/skills/jpdict-release/SKILL.md) | **仅明确构建或发布任务时启用** |
 | **Codex 指令与配置审计（只读）** | [`.agents/skills/jpdict-instruction-audit/SKILL.md`](.agents/skills/jpdict-instruction-audit/SKILL.md) | **仅明确要求审计指令或配置时启用** |
 
+## 目录分层（下级 README）
+
+| 目录 | 说明与入口 |
+| --- | --- |
+| 应用模块（源码与资源） | [`app/README.md`](app/README.md) |
+| 设计、实现与验证文档 | [`docs/README.md`](docs/README.md) |
+| 本地与 CI 校验脚本 | [`scripts/README.md`](scripts/README.md) |
+| 核心逻辑单元测试 | [`tests/README.md`](tests/README.md) |
+| 签名证书（只存公开证书，不存私钥） | [`signing/README.md`](signing/README.md) |
+
 ## 本仓不可违背的硬红线
 
 1. **原生 Android Java**：不引入 Flutter Runtime 或形式化无收益抽象；具体代码克制与 Bug 审批（先只读定位根因、≤500 B 净增、两轮熔断）见 [`规范/仓库规矩.md`](规范/仓库规矩.md)。
