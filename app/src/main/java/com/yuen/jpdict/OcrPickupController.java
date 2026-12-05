@@ -323,7 +323,7 @@ final class OcrPickupController implements AutoCloseable {
     private void updateAim(Rect bubble) {
         aimBubble.set(bubble);
         wm.getDefaultDisplay().getRealMetrics(screen);
-        aimX = pointer.horizontalAim(bubble.exactCenterX() - 4f, screen.widthPixels, density);
+        aimX = pointer.horizontalAim(bubble.exactCenterX() - 6f, screen.widthPixels, density);
         aimY = pointer.update(bubble.top, bubble.bottom, screen.heightPixels, density);
         if (overlay != null) overlay.invalidate();
     }
