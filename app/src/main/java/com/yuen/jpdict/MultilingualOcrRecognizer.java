@@ -161,7 +161,7 @@ final class MultilingualOcrRecognizer implements AutoCloseable {
                 // Assemble this pass before merging variants. A swept phrase
                 // may span several model elements, none of which alone covers
                 // enough of the seed to qualify as a refinement.
-                if (language == OcrLanguageSettings.Language.ENGLISH && !sentences) {
+                if (language == OcrLanguageSettings.Language.ENGLISH && !sentences && (seed == null || !seed.boundedRange)) {
                     Region word = OcrSweepSelection.englishWordAt(mappedRegions, x, y, tolerance);
                     mappedRegions = word == null ? Collections.emptyList() : Collections.singletonList(word);
                 }

@@ -14,13 +14,14 @@ final class OcrSweepSelection {
     final List<MultilingualOcrRecognizer.Region> picked = new ArrayList<>();
     private final IdentityHashMap<MultilingualOcrRecognizer.Region, int[]> ranges = new IdentityHashMap<>();
     private final List<MultilingualOcrRecognizer.Region> sources = new ArrayList<>();
-    private boolean bounded, hasPoint, precise, hasDirection;
+    private boolean bounded, hasPoint, precise, hasPrev;
+    private int rubDir;
     private MultilingualOcrRecognizer.Region automatic;
-    private float lastX, lastY, originX, originY, directionX, directionY, furthest;
+    private float lastX, lastY, peakX, anchorX, prevX;
 
     void clear() {
         picked.clear(); sources.clear(); ranges.clear(); automatic = null;
-        bounded = hasPoint = precise = hasDirection = false; furthest = 0;
+        bounded = hasPoint = precise = hasPrev = false; rubDir = 0;
     }
 
     // Element-level fallback for model versions without symbol geometry.
@@ -38,12 +39,17 @@ final class OcrSweepSelection {
         if (singleEnglishWord) {
             // Hit-test individual tokens, never the union of a swept line.
             MultilingualOcrRecognizer.Region word = englishWordAt(regions, x, y, tolerance);
-            MultilingualOcrRecognizer.Region previous = picked.isEmpty() ? null : picked.get(0);
-            if (previous != null && withinWordTolerance(previous.bounds, x, y, tolerance)
+            if (automatic != null && withinWordTolerance(automatic.bounds, x, y, tolerance)
                     && (word == null || (!contains(word.bounds, x, y)
-                    && distance(previous.bounds, x, y) <= distance(word.bounds, x, y)))) word = previous;
+                    && distance(automatic.bounds, x, y) <= distance(word.bounds, x, y)))) word = automatic;
+            if (word == null) { clear(); return; }
+            if (automatic == null || !word.bounds.equals(automatic.bounds) || !word.text.equals(automatic.text)) {
+                clear(); automatic = word;
+            }
+            updateRub(automatic.bounds, x, tolerance);
+            lastX = x; lastY = y; hasPoint = true;
             picked.clear();
-            if (word != null) picked.add(word);
+            picked.add(precise ? sliceX(automatic, rubLo(x), rubHi(x)) : automatic);
             return;
         }
         MultilingualOcrRecognizer.Region touched = MultilingualOcrRecognizer.regionAt(regions, x, y, tolerance);
@@ -56,23 +62,10 @@ final class OcrSweepSelection {
                 if (!nearby.contains(Math.round(x), Math.round(y))) clear();
             }
         }
-        if (touched != null) automatic = touched;
-        if (hasPoint && touched != null && !precise) {
-            float threshold = Math.max(2, Math.min(touched.bounds.height()/4f,
-                    tolerance > 0 ? tolerance/2 : Float.MAX_VALUE));
-            if (!hasDirection && Math.hypot(x-originX, y-originY) >= threshold) {
-                float distance = (float)Math.hypot(x-originX, y-originY);
-                directionX = (x-originX)/distance; directionY = (y-originY)/distance;
-                hasDirection = true;
-            }
-            if (hasDirection) {
-                float distance = (x-originX)*directionX+(y-originY)*directionY;
-                // Initial placement and one-way travel select a complete word.
-                // A deliberate return pass switches to the saved glyph range;
-                // merely crossing a glyph edge must not turn it into a fragment.
-                if (furthest-distance >= threshold) precise = true;
-                furthest = Math.max(furthest, distance);
-            }
+        if (touched != null) {
+            if (automatic != null && touched != automatic && !precise) { rubDir = 0; hasPrev = false; peakX = x; }
+            automatic = touched;
+            updateRub(touched.bounds, x, tolerance);
         }
         // Include every crossed symbol, even when Android coalesces a fast sweep
         // into just an endpoint. Returning across it never removes an endpoint.
@@ -89,7 +82,6 @@ final class OcrSweepSelection {
             }
         }
         if (touched != null) add(touched, symbolAt(touched, x, y));
-        if (!hasPoint) { originX = x; originY = y; }
         lastX = x; lastY = y; hasPoint = true; rebuild();
     }
 
@@ -114,10 +106,13 @@ final class OcrSweepSelection {
         Matcher match = LATIN_WORD.matcher(region.text);
         while (match.find()) {
             Rect wordBounds = new Rect();
+            List<MultilingualOcrRecognizer.Symbol> wordSymbols = new ArrayList<>();
             int covered = match.start();
             for (MultilingualOcrRecognizer.Symbol symbol : region.symbols) {
                 if (symbol.start < match.start() || symbol.end > match.end()) continue;
                 wordBounds.union(symbol.bounds);
+                wordSymbols.add(new MultilingualOcrRecognizer.Symbol(
+                        symbol.start - match.start(), symbol.end - match.start(), symbol.bounds));
                 if (symbol.start <= covered) covered = Math.max(covered, symbol.end);
             }
             if (covered < match.end()) {
@@ -125,10 +120,11 @@ final class OcrSweepSelection {
                 // that already represents one complete word. Never guess a
                 // word's horizontal offset within a geometry-less whole line.
                 if (!OcrPickupMode.ENGLISH.clean(region.text).equals(match.group())) continue;
-                wordBounds.set(region.bounds);
+                wordBounds.set(region.bounds); wordSymbols.clear();
             }
             if (wordBounds.isEmpty() || !withinWordTolerance(wordBounds, x, y, tolerance)) continue;
             MultilingualOcrRecognizer.Region word = new MultilingualOcrRecognizer.Region(match.group(), wordBounds);
+            word.symbols.addAll(wordSymbols);
             word.quality = region.quality;
             word.boundedRange = true;
             word.selectedBounds.add(new Rect(wordBounds));
@@ -174,9 +170,63 @@ final class OcrSweepSelection {
         }
     }
 
+    private void updateRub(Rect bounds, float x, float tolerance) {
+        float threshold = Math.max(2, Math.min(bounds.height()/4f,
+                tolerance > 0 ? tolerance/2 : Float.MAX_VALUE));
+        if (rubDir == 0) {
+            if (!hasPoint) { peakX = x; return; }
+            float dx = x - peakX;
+            if (Math.abs(dx) >= threshold) { rubDir = dx > 0 ? 1 : -1; peakX = x; }
+            return;
+        }
+        if (rubDir * (x - peakX) > 0) { peakX = x; return; }
+        if (rubDir * (peakX - x) >= threshold) {
+            if (precise) { prevX = anchorX; hasPrev = true; }
+            anchorX = peakX; peakX = x; rubDir = -rubDir; precise = true;
+        }
+    }
+
+    private float rubLo(float x) { return Math.min(anchorX, hasPrev ? Math.min(prevX, x) : x); }
+    private float rubHi(float x) { return Math.max(anchorX, hasPrev ? Math.max(prevX, x) : x); }
+
+    private static MultilingualOcrRecognizer.Region sliceX(MultilingualOcrRecognizer.Region region, float lo, float hi) {
+        if (!region.symbols.isEmpty()) {
+            int first = -1, last = -1;
+            for (int i = 0; i < region.symbols.size(); i++) {
+                Rect b = region.symbols.get(i).bounds;
+                float pad = b.width() * 0.25f;
+                if (b.right - pad > lo && b.left + pad < hi) {
+                    if (first < 0) first = i;
+                    last = i;
+                }
+            }
+            if (first < 0) first = last = symbolAt(region, (lo + hi) * 0.5f, region.bounds.exactCenterY());
+            return first >= 0 ? region.slice(first, last) : region;
+        }
+        int n = region.text.length(), w = region.bounds.width();
+        if (n <= 1 || w <= 0) return region;
+        float cw = w / (float) n, pad = cw * 0.25f;
+        int s = Math.max(0, Math.min(n - 1, (int) Math.floor((lo - region.bounds.left + pad) / cw)));
+        int e = Math.max(s, Math.min(n - 1, (int) Math.ceil((hi - region.bounds.left - pad) / cw) - 1));
+        if (s > 0 && Character.isLowSurrogate(region.text.charAt(s))) s--;
+        if (e + 1 < n && Character.isHighSurrogate(region.text.charAt(e))) e++;
+        Rect b = new Rect(region.bounds.left + Math.round(s * cw), region.bounds.top,
+                region.bounds.left + Math.round((e + 1) * cw), region.bounds.bottom);
+        MultilingualOcrRecognizer.Region out = new MultilingualOcrRecognizer.Region(region.text.substring(s, e + 1), b);
+        out.quality = region.quality; out.boundedRange = true; out.selectedBounds.add(new Rect(b));
+        return out;
+    }
+
     private void rebuild() {
         picked.clear();
         if (!precise && automatic != null) { picked.add(automatic); return; }
+        if (precise && automatic != null) {
+            float lo = rubLo(lastX), hi = rubHi(lastX);
+            if (lo >= automatic.bounds.left - 2 && hi <= automatic.bounds.right + 2) {
+                picked.add(sliceX(automatic, lo, hi));
+                return;
+            }
+        }
         for (MultilingualOcrRecognizer.Region source : sources) {
             int[] range = ranges.get(source);
             picked.add(bounded && range[0] >= 0 ? source.slice(range[0], range[1]) : source);
