@@ -25,7 +25,7 @@ def fmt_color(v, cat=None):
 TREE_STYLE = '''<style>
 .inc-kids{position:relative;margin-left:7px;padding-left:16px}
 .inc-kids::before{content:'';position:absolute;left:0;top:0;bottom:0;border-left:1.5px solid var(--hatch-widget-border)}
-.inc-node{position:relative;padding:2.5px 0}
+.inc-node{position:relative;padding:2px 0}
 .inc-node::before{content:'';position:absolute;left:-16px;top:13px;width:13px;border-top:1.5px solid var(--hatch-widget-border)}
 .inc-kids>.inc-node:last-child::after{content:'';position:absolute;left:-17px;top:14px;bottom:0;width:4px;background:var(--hatch-widget-surface-muted)}
 </style>'''
@@ -49,13 +49,13 @@ def render_tree(node, is_root=False):
     if is_root:
         row = f'''<div style="display:flex;align-items:baseline;gap:8px">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--hatch-widget-accent)" stroke-width="2" stroke-linecap="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-      <span style="font-size:14px;font-weight:700;color:{name_color}">{name}</span>{wrong_badge}
-      <span style="margin-left:auto;font-size:16px;font-weight:800;color:{fmt_color(val, node.get("cat"))};white-space:nowrap">{esc(val)}</span>
+      <span style="font-size:14px;font-weight:700;color:{name_color};flex:1 1 auto;min-width:0;overflow-wrap:anywhere">{name}</span>{wrong_badge}
+      <span style="margin-left:auto;font-size:16px;font-weight:800;color:{fmt_color(val, node.get("cat"))};white-space:nowrap;flex:none">{esc(val)}</span>
     </div>'''
     else:
         row = f'''<div style="display:flex;align-items:baseline;min-width:0">
-      <span style="font-size:12.5px;color:{name_color};min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{name}</span>{wrong_badge}
-      <span style="margin-left:auto;font-size:12px;font-weight:700;color:{fmt_color(val, node.get("cat"))};white-space:nowrap;padding-left:8px">{esc(val)}</span>
+      <span style="font-size:12.5px;color:{name_color};flex:1 1 auto;min-width:0;overflow-wrap:anywhere">{name}</span>{wrong_badge}
+      <span style="margin-left:auto;font-size:12px;font-weight:700;color:{fmt_color(val, node.get("cat"))};white-space:nowrap;padding-left:8px;flex:none">{esc(val)}</span>
     </div>'''
     note_line = f'<div style="font-size:6px;color:var(--hatch-widget-muted);margin-top:1px">{esc(note)}</div>' if note else ""
     if isinstance(wrong, str) and wrong:
@@ -150,10 +150,10 @@ def render_body(d):
     tree_html = ""
     if isinstance(d.get("tree"), list):
         tree_html = "".join(
-            f'''<div style="background:var(--hatch-widget-surface-muted);border-radius:10px;padding:12px 14px;margin-top:12px;overflow:hidden">{render_tree(t, is_root=True)}</div>'''
+            f'''<div style="background:var(--hatch-widget-surface-muted);border-radius:10px;padding:10px 12px;margin-top:10px;overflow:hidden">{render_tree(t, is_root=True)}</div>'''
             for t in d["tree"])
     elif d.get("tree"):
-        tree_html = f'''<div style="background:var(--hatch-widget-surface-muted);border-radius:10px;padding:12px 14px;margin-top:12px;overflow:hidden">{render_tree(d["tree"], is_root=True)}</div>'''
+        tree_html = f'''<div style="background:var(--hatch-widget-surface-muted);border-radius:10px;padding:10px 12px;margin-top:10px;overflow:hidden">{render_tree(d["tree"], is_root=True)}</div>'''
     def spread_line(line):
         parts = []
         for ch in line:
