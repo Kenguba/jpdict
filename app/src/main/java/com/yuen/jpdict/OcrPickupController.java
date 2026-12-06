@@ -40,8 +40,7 @@ final class OcrPickupController implements AutoCloseable {
     private final List<MultilingualOcrRecognizer.Region> regions = new ArrayList<>();
     private MultilingualOcrRecognizer.Region selected;
     private long session;
-    private boolean armed, waiting, released, closed, dragging, captureVisible, refining, flipHold;
-    private int flipX, flipY;
+    private boolean armed, waiting, released, closed, dragging, captureVisible, refining;
     private float aimX, aimY;
     private final Rect aimBubble = new Rect();
     private final Runnable timeout = () -> fail("OCR 处理超时，请缩小选区或稍后重试");
@@ -188,24 +187,18 @@ final class OcrPickupController implements AutoCloseable {
                 dragging = true;
                 int x = start.left+Math.round(dx), y = start.top+Math.round(dy);
                 if (x == lastX && y == lastY) return;
-                boolean wasBelow = pointer.below();
                 wm.getDefaultDisplay().getRealMetrics(screen);
-                pointer.update(y, y+start.height(), screen.heightPixels, density);
+                boolean flipped = pointer.trackDrag(x, y, start.height(), screen.heightPixels, density);
                 int top = Math.round(pointer.clampBubbleTop(y, start.height(), screen.heightPixels, density));
                 updateAim(host.move(x, top)); lastX = x; lastY = y;
-                boolean flipped = wasBelow != pointer.below();
-                if (flipped) { path.clear(); dwell.reset(); flipX = x; flipY = y; flipHold = selected != null; }
+                if (flipped) { sweep.clear(); path.clear(); selected = null; dwell.reset(); }
                 showOverlay();
                 if (armed && waiting && regions.isEmpty()) recordPoint();
                 if (!ocrRequested) {
                     long remaining = dwell.move(aimX, aimY, event.getEventTime());
                     main.removeCallbacks(activate); main.postAtTime(activate, event.getEventTime()+remaining);
                 }
-                if (armed && (!waiting || !regions.isEmpty())) {
-                    float t = 12*density;
-                    if (!flipHold || (!flipped && ((singleEnglishWord ? OcrSweepSelection.englishWordAt(regions, aimX, aimY, t) : regionAt(regions, aimX, aimY, t)) != null
-                            || Math.hypot(x-flipX, y-flipY) > Math.max(slop, t)))) { flipHold = false; select(); }
-                }
+                if (armed && (!waiting || !regions.isEmpty())) select();
             }
             final Runnable stop = () -> {
                 main.removeCallbacks(hold); main.removeCallbacks(activate); pressed = null;
@@ -251,6 +244,8 @@ final class OcrPickupController implements AutoCloseable {
                             host.save();
                             if (armed) { released = true; if (!waiting) finish(); }
                         } else host.tap();
+                        pointer.reset();
+                        if (overlay != null) overlay.attachPointer();
                         if (!armed) hideOverlay();
                         return true;
                     case MotionEvent.ACTION_CANCEL:
@@ -416,7 +411,8 @@ final class OcrPickupController implements AutoCloseable {
                 .setAction(MainActivity.ScreenCaptureService.ACT_OCR_CANCEL).putExtra("session", session));
         sweep.clear(); selected = null;
         hideOverlay();
-        armed = waiting = released = pendingAuthorization = dragging = captureVisible = refining = flipHold = false; session++; gestureGeneration++;
+        pointer.reset();
+        armed = waiting = released = pendingAuthorization = dragging = captureVisible = refining = false; session++; gestureGeneration++;
         hideJoystick();
         main.removeCallbacks(timeout); regions.clear(); path.clear();
     }
@@ -445,7 +441,7 @@ final class OcrPickupController implements AutoCloseable {
         void attachPointer() {
             IBinder token = host.anchor().getWindowToken();
             if (markerParams.token != token && marker.getParent() != null) wm.removeViewImmediate(marker);
-            int x = Math.round(aimX-aimBubble.exactCenterX()), y = Math.round(aimY-aimBubble.exactCenterY());
+            int x = Math.round(aimX-aimBubble.exactCenterX()), y = Math.round(pointer.update(aimBubble.top, aimBubble.bottom, screen.heightPixels, density)-aimBubble.exactCenterY());
             boolean changed = markerParams.x != x || markerParams.y != y || markerParams.width != aimBubble.width()
                     || markerParams.height != aimBubble.height();
             markerParams.token = token;

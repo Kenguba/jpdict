@@ -28,16 +28,19 @@ public final class OcrGestureRulesTest {
         check(pointer.horizontalAim(2100,2160,2)==2100,
                 "Horizontal anchors retain screen pixels across display densities");
         check(pointer.update(800,844,1000,1) == 774 && !pointer.below(), "Pointer normally stays 48dp above the bubble centre");
-        check(pointer.update(896,940,1000,1) == 966 && pointer.below(), "Bubble-height plus pointer clearance enters the lower-screen mode");
-        check(pointer.update(882,926,1000,1) == 952 && pointer.below(), "Small return motion cannot flip the pointer repeatedly");
-        check(pointer.update(858,902,1000,1) == 832 && !pointer.below(), "24dp extra room returns the pointer above");
-        pointer.update(956,1000,1000,1);
+        check(!pointer.trackDrag(500,896,44,1000,1) && !pointer.below(), "Static entry above blind-zone origin never flips");
+        check(!pointer.trackDrag(500,908,44,1000,1) && !pointer.below(), "First frame crossing blind-zone origin only arms downward tracking");
+        check(!pointer.trackDrag(525,916,44,1000,1) && !pointer.below(), "Horizontal swipe inside bottom zone resets downward drag");
+        check(!pointer.trackDrag(525,922,44,1000,1) && !pointer.trackDrag(525,918,44,1000,1) && !pointer.below(), "Upward pullback cancels downward drag");
+        check(pointer.trackDrag(525,930,44,1000,1) && pointer.below() && pointer.update(930,974,1000,1) == 996, "Crossing blind-zone origin plus 12dp downward drag flips below");
+        check(!pointer.trackDrag(525,858,44,1000,1) && !pointer.trackDrag(525,0,44,1000,1) && pointer.below(), "Once flipped below, pointer stays latched during the same press");
         float bottomTop = pointer.clampBubbleTop(956,44,1000,1);
         check(bottomTop == 926 && pointer.update(bottomTop,bottomTop+44,1000,1) == 996, "Reserved edge clearance exposes the bottommost pointer");
         pointer.reset();
-        check(pointer.clampBubbleTop(0,44,1000,1) == 30 && pointer.update(30,74,1000,1) == 4, "Topmost pointer keeps the fixed centre offset on screen");
+        check(!pointer.below() && pointer.clampBubbleTop(0,44,1000,1) == 30 && pointer.update(30,74,1000,1) == 4, "Reset returns pointer above and keeps fixed centre offset on screen");
         pointer.reset();
-        check(pointer.update(1792,1880,2000,2) == 1932 && pointer.below(), "Geometry thresholds use dp across display densities");
+        check(!pointer.trackDrag(500,1816,88,2000,2) && !pointer.trackDrag(500,1838,88,2000,2) && !pointer.below(), "Downward drag threshold scales with display density");
+        check(pointer.trackDrag(500,1840,88,2000,2) && pointer.below() && pointer.update(1840,1928,2000,2) == 1980, "12dp downward drag at density 2 triggers below latch");
         for (float density : new float[]{.75f,1,1.5f,2,2.3f,2.625f,3.175f}) for (int size : new int[]{24,44,100}) {
             float height = Math.round(size*density), screen = 1000*density, offset = 48*density;
             pointer.reset();
@@ -47,7 +50,11 @@ public final class OcrGestureRulesTest {
             float top = Math.round(pointer.clampBubbleTop(0,height,screen,density));
             check(Math.abs(pointer.update(top,top+height,screen,density)-(top+height/2-offset))<.001f,
                     "Integer window positioning retains the upper offset at the display boundary");
-            pointer.update(screen-height,screen,screen,density);
+            float originTop = (float)Math.ceil(screen - height - offset);
+            check(!pointer.trackDrag(100, originTop, height, screen, density) && !pointer.below(),
+                    "Crossing blind-zone origin alone does not flip before downward drag");
+            check(pointer.trackDrag(100, originTop + (float)Math.ceil(12*density), height, screen, density) && pointer.below(),
+                    "12dp downward drag past blind-zone origin latches below across densities and sizes");
             top = Math.round(pointer.clampBubbleTop(screen-height,height,screen,density));
             check(Math.abs(pointer.update(top,top+height,screen,density)-(top+height/2+offset))<.001f,
                     "All supported sizes retain the lower offset at the display boundary");

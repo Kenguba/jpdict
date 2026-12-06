@@ -1,11 +1,12 @@
 package com.yuen.jpdict;
 
-/** OCR aim anchoring and edge hysteresis, independent of window layout timing. */
+/** OCR aim anchoring and bottom-zone downward-drag latch, independent of window layout timing. */
 final class OcrPointerGeometry {
-    static final float OFFSET_DP = 48, RADIUS_DP = 4, HYSTERESIS_DP = 24;
-    private boolean below;
+    static final float OFFSET_DP = 48, RADIUS_DP = 4, DOWN_DRAG_DP = 12;
+    private boolean below, downTracking;
+    private float downAnchorX, downAnchorY, downPeakY;
 
-    void reset() { below = false; }
+    void reset() { below = downTracking = false; }
     boolean below() { return below; }
 
     float horizontalAim(float x, float screenWidth, float density) {
@@ -13,12 +14,23 @@ final class OcrPointerGeometry {
         return Math.max(radius, Math.min(x, screenWidth - radius));
     }
 
+    boolean trackDrag(float rawX, float rawTop, float height, float screenBottom, float density) {
+        if (below) return false;
+        if (rawTop + height < screenBottom - OFFSET_DP * density) { downTracking = false; return false; }
+        if (!downTracking || rawTop < downPeakY - 2 * density) {
+            downAnchorX = rawX; downAnchorY = rawTop; downPeakY = rawTop; downTracking = true;
+            return false;
+        }
+        if (rawTop <= downPeakY) return false;
+        downPeakY = rawTop;
+        float dy = rawTop - downAnchorY;
+        if (Math.abs(rawX - downAnchorX) > dy) { downAnchorX = rawX; downAnchorY = rawTop; return false; }
+        if (dy < DOWN_DRAG_DP * density) return false;
+        below = true; downTracking = false;
+        return true;
+    }
+
     float update(float bubbleTop, float bubbleBottom, float screenBottom, float density) {
-        float height = bubbleBottom - bubbleTop;
-        float threshold = height + clearance(height, density);
-        float room = screenBottom - bubbleBottom;
-        if (!below && room <= threshold) below = true;
-        else if (below && room >= threshold + HYSTERESIS_DP * density) below = false;
         float y = (bubbleTop + bubbleBottom)/2 + (below ? 1 : -1) * OFFSET_DP * density;
         return Math.max(RADIUS_DP * density, Math.min(y, screenBottom - RADIUS_DP * density));
     }
