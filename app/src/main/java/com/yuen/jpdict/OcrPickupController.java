@@ -40,7 +40,8 @@ final class OcrPickupController implements AutoCloseable {
     private final List<MultilingualOcrRecognizer.Region> regions = new ArrayList<>();
     private MultilingualOcrRecognizer.Region selected;
     private long session;
-    private boolean armed, waiting, released, closed, dragging, captureVisible, refining;
+    private boolean armed, waiting, released, closed, dragging, captureVisible, refining, flipHold;
+    private int flipX, flipY;
     private float aimX, aimY;
     private final Rect aimBubble = new Rect();
     private final Runnable timeout = () -> fail("OCR 处理超时，请缩小选区或稍后重试");
@@ -192,18 +193,18 @@ final class OcrPickupController implements AutoCloseable {
                 pointer.update(y, y+start.height(), screen.heightPixels, density);
                 int top = Math.round(pointer.clampBubbleTop(y, start.height(), screen.heightPixels, density));
                 updateAim(host.move(x, top)); lastX = x; lastY = y;
-                if (wasBelow != pointer.below()) {
-                    // Side changes are positioning, not a text-selection stroke.
-                    sweep.clear(); path.clear(); selected = null; dwell.reset();
-                }
+                boolean flipped = wasBelow != pointer.below();
+                if (flipped) { path.clear(); dwell.reset(); flipX = x; flipY = y; flipHold = selected != null; }
                 showOverlay();
                 if (armed && waiting && regions.isEmpty()) recordPoint();
                 if (!ocrRequested) {
                     long remaining = dwell.move(aimX, aimY, event.getEventTime());
                     main.removeCallbacks(activate); main.postAtTime(activate, event.getEventTime()+remaining);
                 }
-                if (armed) {
-                    if (!waiting || !regions.isEmpty()) select();
+                if (armed && (!waiting || !regions.isEmpty())) {
+                    float t = 12*density;
+                    if (!flipHold || (!flipped && ((singleEnglishWord ? OcrSweepSelection.englishWordAt(regions, aimX, aimY, t) : regionAt(regions, aimX, aimY, t)) != null
+                            || Math.hypot(x-flipX, y-flipY) > Math.max(slop, t)))) { flipHold = false; select(); }
                 }
             }
             final Runnable stop = () -> {
@@ -415,7 +416,7 @@ final class OcrPickupController implements AutoCloseable {
                 .setAction(MainActivity.ScreenCaptureService.ACT_OCR_CANCEL).putExtra("session", session));
         sweep.clear(); selected = null;
         hideOverlay();
-        armed = waiting = released = pendingAuthorization = dragging = captureVisible = refining = false; session++; gestureGeneration++;
+        armed = waiting = released = pendingAuthorization = dragging = captureVisible = refining = flipHold = false; session++; gestureGeneration++;
         hideJoystick();
         main.removeCallbacks(timeout); regions.clear(); path.clear();
     }
@@ -482,7 +483,7 @@ final class OcrPickupController implements AutoCloseable {
             paint.setTextSize(12*density);
             float width = paint.measureText(tip) + 24*density;
             float left = Math.max(8*density, Math.min(aimX-width/2, getWidth()-width-8*density));
-            float tipY = pointer.below() ? aimBubble.top-38*density : aimY-54*density;
+            float tipY = aimBubble.exactCenterY()-102*density;
             float top = Math.min(getHeight()-38*density, Math.max(32*density, tipY));
             paint.setColor(waiting ? 0xe63c4654 : selected == null ? 0xe6168af2 : 0xe6008a68);
             canvas.drawRoundRect(left, top, left+width, top+30*density, 8*density, 8*density, paint);

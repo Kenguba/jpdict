@@ -380,21 +380,22 @@ final class MultilingualOcrRecognizer implements AutoCloseable {
     private static void addRegions(List<Region> regions, Task<Text> task, Script script, boolean sentences) {
         if (!task.isSuccessful() || task.getResult() == null) return;
         Text result = task.getResult();
-        for (Text.TextBlock block : result.getTextBlocks()) for (Text.Line line : block.getLines()) {
+        for (Text.TextBlock block : result.getTextBlocks()) {
             if (sentences) {
-                Region candidate = createRegion(line.getText(), line.getBoundingBox(), script, line.getConfidence());
+                float conf = 0; List<Text.Line> lines = block.getLines();
+                for (Text.Line line : lines) conf += line.getConfidence();
+                Region candidate = createRegion(block.getText().replaceAll("(?<=[\u3000-\uffef])\\n|\\n(?=[\u3000-\uffef])", "").replace('\n', ' '),
+                        block.getBoundingBox(), script, lines.isEmpty() ? 0 : conf / lines.size());
                 if (candidate == null) continue;
                 int cursor = 0;
-                for (Text.Element element : line.getElements()) {
+                for (Text.Line line : lines) for (Text.Element element : line.getElements()) {
                     int start = candidate.text.indexOf(element.getText(), cursor);
-                    if (start < 0) continue;
-                    addSymbols(candidate, element, start); cursor = start + element.getText().length();
+                    if (start >= 0) { addSymbols(candidate, element, start); cursor = start + element.getText().length(); }
                 }
                 merge(regions, candidate);
-            } else for (Text.Element element : line.getElements()) {
+            } else for (Text.Line line : block.getLines()) for (Text.Element element : line.getElements()) {
                 Region candidate = createRegion(element.getText(), element.getBoundingBox(), script, element.getConfidence());
-                if (candidate == null) continue;
-                addSymbols(candidate, element, 0); merge(regions, candidate);
+                if (candidate != null) { addSymbols(candidate, element, 0); merge(regions, candidate); }
             }
         }
     }

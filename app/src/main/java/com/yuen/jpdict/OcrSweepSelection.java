@@ -4,7 +4,6 @@ import android.graphics.Rect;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Collections;
-import java.util.IdentityHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -12,23 +11,22 @@ import java.util.regex.Pattern;
 final class OcrSweepSelection {
     private static final Pattern LATIN_WORD = Pattern.compile("[\\p{IsLatin}\\p{M}]+(?:[-'’][\\p{IsLatin}\\p{M}]+)*");
     final List<MultilingualOcrRecognizer.Region> picked = new ArrayList<>();
-    private final IdentityHashMap<MultilingualOcrRecognizer.Region, int[]> ranges = new IdentityHashMap<>();
     private final List<MultilingualOcrRecognizer.Region> sources = new ArrayList<>();
-    private boolean bounded, hasPoint, precise;
+    private boolean hasPoint, precise;
     private int rubDir;
     private MultilingualOcrRecognizer.Region automatic;
     private float lastX, lastY, peakX, anchorX, anchorY;
 
     void clear() {
-        picked.clear(); sources.clear(); ranges.clear(); automatic = null;
-        bounded = hasPoint = precise = false; rubDir = 0;
+        picked.clear(); sources.clear(); automatic = null;
+        hasPoint = precise = false; rubDir = 0;
     }
 
     // Element-level fallback for model versions without symbol geometry.
     void touch(MultilingualOcrRecognizer.Region region, OcrPickupMode mode) {
         if (region == null || sources.contains(region)) return;
         if (distant(region) || sources.size() >= 64) clear();
-        sources.add(region); ranges.put(region, new int[]{-1, -1}); rebuild();
+        sources.add(region); rebuild();
     }
 
     void move(List<MultilingualOcrRecognizer.Region> regions, float x, float y, float tolerance) {
@@ -53,6 +51,8 @@ final class OcrSweepSelection {
             return;
         }
         MultilingualOcrRecognizer.Region touched = MultilingualOcrRecognizer.regionAt(regions, x, y, tolerance);
+        boolean held = keep(touched, x, y, tolerance);
+        if (held) touched = automatic;
         if (touched == null) {
             if (!picked.isEmpty()) {
                 if (!precise) clear();
@@ -73,20 +73,20 @@ final class OcrSweepSelection {
         updateRub(touched.bounds, x, y, tolerance);
         // Include every crossed symbol, even when Android coalesces a fast sweep
         // into just an endpoint. Returning across it never removes an endpoint.
-        if (hasPoint && Math.hypot(x-lastX, y-lastY) > 0.5f) {
+        if (!held && hasPoint && Math.hypot(x-lastX, y-lastY) > 0.5f) {
             for (MultilingualOcrRecognizer.Region region : regions) {
                 if (distant(region)) continue;
                 if (region.symbols.isEmpty()) {
                     if (intersects(region.bounds, lastX, lastY, x, y)
-                            && MultilingualOcrRecognizer.regionAt(regions,region.bounds.exactCenterX(),region.bounds.exactCenterY(),0)==region) add(region, -1);
+                            && MultilingualOcrRecognizer.regionAt(regions,region.bounds.exactCenterX(),region.bounds.exactCenterY(),0)==region) add(region);
                 } else for (int i=0; i<region.symbols.size(); i++) {
                     Rect b=region.symbols.get(i).bounds;
                     if (intersects(b, lastX, lastY, x, y)
-                            && MultilingualOcrRecognizer.regionAt(regions,b.exactCenterX(),b.exactCenterY(),0)==region) add(region, i);
+                            && MultilingualOcrRecognizer.regionAt(regions,b.exactCenterX(),b.exactCenterY(),0)==region) add(region);
                 }
             }
         }
-        add(touched, symbolAt(touched, x, y));
+        add(touched);
         lastX = x; lastY = y; hasPoint = true; rebuild();
     }
 
@@ -145,6 +145,14 @@ final class OcrSweepSelection {
         float limit = Math.min(Math.max(0, tolerance), Math.max(2, bounds.height()/3f));
         return limit > 0 && distance(bounds, x, y) <= limit*limit;
     }
+    private boolean keep(MultilingualOcrRecognizer.Region n, float x, float y, float t) {
+        if (automatic == null || n == automatic || t <= 0 || !withinWordTolerance(automatic.bounds, x, y, t)) return false;
+        if (n == null) return true;
+        Rect b = automatic.bounds; float d = Math.min(t/2, Math.max(2, b.height()/4f));
+        if (!contains(b, x, y)) return distance(b, x, y) < d*d;
+        float ix = Math.min(d, b.width()/4f), iy = Math.min(d, b.height()/4f);
+        return x < b.left+ix || x >= b.right-ix || y < b.top+iy || y >= b.bottom-iy || !contains(n.bounds, x, y);
+    }
 
     private static boolean contains(Rect bounds, float x, float y) {
         return x >= bounds.left && x < bounds.right && y >= bounds.top && y < bounds.bottom;
@@ -172,16 +180,8 @@ final class OcrSweepSelection {
         return dy > unitH * 1.5f || dx > unitH * 2f;
     }
 
-    private void add(MultilingualOcrRecognizer.Region region, int symbol) {
-        int[] range = ranges.get(region);
-        if (range == null) {
-            if (sources.size() >= 64) return;
-            if (!sources.isEmpty()) bounded = true;
-            sources.add(region); ranges.put(region, new int[]{symbol, symbol});
-        } else if (symbol >= 0 && range[0] >= 0) {
-            if (symbol < range[0] || symbol > range[1]) bounded = true;
-            range[0] = Math.min(range[0], symbol); range[1] = Math.max(range[1], symbol);
-        }
+    private void add(MultilingualOcrRecognizer.Region region) {
+        if (!sources.contains(region) && sources.size() < 64) sources.add(region);
     }
 
     private void updateRub(Rect bounds, float x, float y, float tolerance) {
