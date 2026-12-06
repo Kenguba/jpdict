@@ -30,7 +30,16 @@ TREE_STYLE = '''<style>
 .inc-kids>.inc-node:last-child::after{content:'';position:absolute;left:-17px;top:14px;bottom:0;width:4px;background:var(--hatch-widget-surface-muted)}
 </style>'''
 
-def render_tree(node, is_root=False):
+def _val_style(depth):
+    """右侧数值按层级几何递减 (2026-12-07 ken 定, 采纳几何方案; 同日 ken 纠正第三层要更小, 改陡):
+    以根节点 16px 为系数 1, 每深一层 x0.85 (16, 13.6, 11.6, 9.8...), 下限 9.5px 不再变小;
+    字重同步递减: 根 800, 第1层 700, 第2层 600, 第3层起 500。颜色不随层级变淡, 左侧名字与说明小字不参与递减。"""
+    size = max(9.5, 16 * (0.85 ** depth))
+    size_s = f"{size:.1f}".rstrip("0").rstrip(".")
+    weight = 800 if depth == 0 else 700 if depth == 1 else 600 if depth == 2 else 500
+    return size_s, weight
+
+def render_tree(node, is_root=False, depth=0):
     esc = _esc
     name = esc(node["name"])
     val = node.get("bytes", "")
@@ -46,16 +55,17 @@ def render_tree(node, is_root=False):
                    '<span style="flex:none;font-size:10px;font-weight:700;color:#fff;background:#30a46c;'
                    'border-radius:999px;padding:1px 7px;margin-left:6px">成功</span>') if ok else ""
     name_color = "#e5484d" if wrong else ("#30a46c" if ok else "var(--hatch-widget-text)")
+    val_size, val_weight = _val_style(depth if not is_root else 0)
     if is_root:
         row = f'''<div style="display:flex;align-items:baseline;gap:8px">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--hatch-widget-accent)" stroke-width="2" stroke-linecap="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
       <span style="font-size:14px;font-weight:700;color:{name_color};flex:1 1 auto;min-width:0;overflow-wrap:anywhere">{name}</span>{wrong_badge}
-      <span style="margin-left:auto;font-size:16px;font-weight:800;color:{fmt_color(val, node.get("cat"))};white-space:nowrap;flex:none">{esc(val)}</span>
+      <span style="margin-left:auto;font-size:{val_size}px;font-weight:{val_weight};color:{fmt_color(val, node.get("cat"))};white-space:nowrap;flex:none">{esc(val)}</span>
     </div>'''
     else:
         row = f'''<div style="display:flex;align-items:baseline;min-width:0">
       <span style="font-size:12.5px;color:{name_color};flex:1 1 auto;min-width:0;overflow-wrap:anywhere">{name}</span>{wrong_badge}
-      <span style="margin-left:auto;font-size:12px;font-weight:700;color:{fmt_color(val, node.get("cat"))};white-space:nowrap;padding-left:8px;flex:none">{esc(val)}</span>
+      <span style="margin-left:auto;font-size:{val_size}px;font-weight:{val_weight};color:{fmt_color(val, node.get("cat"))};white-space:nowrap;padding-left:8px;flex:none">{esc(val)}</span>
     </div>'''
     note_line = f'<div style="font-size:6px;color:var(--hatch-widget-muted);margin-top:1px">{esc(note)}</div>' if note else ""
     if isinstance(wrong, str) and wrong:
@@ -65,7 +75,7 @@ def render_tree(node, is_root=False):
     children = node.get("children", [])
     kids = ""
     if children:
-        inner = "".join(render_tree(ch) for ch in children)
+        inner = "".join(render_tree(ch, depth=depth + 1) for ch in children)
         kids = f'<div class="inc-kids">{inner}</div>'
     if is_root:
         return row + note_line + kids
