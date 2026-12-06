@@ -366,6 +366,6 @@ final class OcrSweepSelection {
     }
 
     private static boolean isJoinerPunct(int cp) {
-        return cp == '-' || cp == ''' || cp == '’' || cp == '/' || cp == '"';
+        return cp == '-' || cp == '\'' || cp == '’' || cp == '/' || cp == '"';
     }
 }
