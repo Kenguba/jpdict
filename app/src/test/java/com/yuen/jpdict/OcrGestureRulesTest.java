@@ -8,18 +8,18 @@ public final class OcrGestureRulesTest {
     }
     public static void main(String[] args) {
         OcrDwellGate dwell = new OcrDwellGate(12);
-        check(dwell.move(100, 100, 1000) == 350, "A new area requires a full 350ms");
-        check(dwell.move(102, 99, 1100) == 250, "Small jitter preserves dwell");
-        check(dwell.move(110, 100, 1349) == 1, "349ms does not arm OCR");
-        check(dwell.move(100, 101, 1350) == 0, "350ms permits OCR");
-        check(dwell.move(125, 100, 1520) == 350, "Travel to another area restarts dwell");
-        dwell.reset(); check(dwell.move(125, 100, 1600) == 350, "New gestures cannot inherit previous dwell");
+        check(dwell.move(100, 100, 1000) == 1000, "A new area requires a full 1000ms");
+        check(dwell.move(102, 99, 1100) == 900, "Small jitter preserves dwell");
+        check(dwell.move(110, 100, 1999) == 1, "999ms does not arm OCR");
+        check(dwell.move(100, 101, 2000) == 0, "1000ms permits OCR");
+        check(dwell.move(125, 100, 1520) == 1000, "Travel to another area restarts dwell");
+        dwell.reset(); check(dwell.move(125, 100, 1600) == 1000, "New gestures cannot inherit previous dwell");
         OcrDwellGate denseDwell = new OcrDwellGate(48);
-        check(denseDwell.move(100,100,2000)==350, "High-density pointer areas use their configured pixel radius");
-        check(denseDwell.move(140,100,2050)==300, "A fixed forty-pixel move is still jitter inside a 48px area");
-        check(denseDwell.move(149,100,2051)==350, "Travel beyond the actual radius replaces the previous deadline");
-        check(denseDwell.move(149,100,2400)==1 && denseDwell.move(149,100,2401)==0,
-                "A replacement pointer area permits capture at exactly 350ms, never at 349ms");
+        check(denseDwell.move(100,100,2000)==1000, "High-density pointer areas use their configured pixel radius");
+        check(denseDwell.move(140,100,2050)==950, "A fixed forty-pixel move is still jitter inside a 48px area");
+        check(denseDwell.move(149,100,2051)==1000, "Travel beyond the actual radius replaces the previous deadline");
+        check(denseDwell.move(149,100,3050)==1 && denseDwell.move(149,100,3051)==0,
+                "A replacement pointer area permits capture at exactly 1000ms, never at 999ms");
         OcrPointerGeometry pointer = new OcrPointerGeometry();
         check(pointer.horizontalAim(122,1000,1)==122,
                 "The chosen horizontal anchor is preserved before edge clamping");
