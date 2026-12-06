@@ -314,6 +314,7 @@ public class MainActivity extends Activity {
     public static class OcrActivity extends Activity {
         static final String ACTION_FINISHED="com.yuen.jpdict.OCR_PERMISSION_FINISHED";
         static final int REQ_CAPTURE=7001, REQ_NOTIFY=7002;
+        static void launch(Context c){c.startActivity(new Intent(c,OcrActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_NO_ANIMATION));}
         private boolean granted;
         @Override public void onCreate(Bundle b){ super.onCreate(b); ask(true); }
         void ask(boolean requestNotification){
@@ -438,7 +439,7 @@ public class MainActivity extends Activity {
                 if(current==null)throw new IllegalStateException("没有取得屏幕共享会话");
                 projection=current;
                 current.registerCallback(new MediaProjection.Callback(){
-                    @Override public void onStop(){ if(projection==current){stopCapture();stopSelf();} }
+                    @Override public void onStop(){ if(projection==current){stopCapture(true);stopSelf();} }
                     @Override public void onCapturedContentResize(int width,int height){ if(projection==current)resizeCapture(width,height); }
                 },captureMain);
                 DisplayMetrics dm=getResources().getDisplayMetrics(); dpi=dm.densityDpi;
@@ -447,11 +448,11 @@ public class MainActivity extends Activity {
                     w=m.getBounds().width(); h=m.getBounds().height();
                 } else { w=dm.widthPixels; h=dm.heightPixels; }
                 captureFrames=new ScreenCaptureFrames(w,h,captureMain);
-                vd=current.createVirtualDisplay("jp-ocr",w,h,dpi,DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,captureFrames.surface(),null,null);
+                vd=current.createVirtualDisplay("jp-ocr",w,h,dpi,DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,captureFrames.surface(),new VirtualDisplay.Callback(){@Override public void onStopped(){if(projection==current){stopCapture(true);stopSelf();}}},captureMain);
                 if(vd==null)throw new IllegalStateException("屏幕捕获窗口创建失败");
                 READY=true;
-                Notification n=notification("录屏 OCR 已开启","拖动停留 150ms 取词；长按选择并保存识别语言");
-                ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(42,n);
+                NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+                nm.cancel(44);nm.notify(42,notification("录屏 OCR 已开启","拖动停留 150ms 取词；长按选择并保存识别语言"));
                 sendBroadcast(new Intent(ACTION_READY).setPackage(getPackageName()));
             }catch(RuntimeException error){
                 stopCapture();stopSelf();
@@ -462,16 +463,13 @@ public class MainActivity extends Activity {
             return READY && projection!=null && captureFrames!=null && vd!=null && vd.getDisplay()!=null && vd.getDisplay().isValid();
         }
         void requireProjection(Intent request){
-            // A static READY flag alone cannot prove an actual live projection.
-            // Dispose the revoked session before launching the system grant UI.
             if(pendingPreview!=null)request=pendingPreview;
             READY=false;stopCapture();
             if(request!=null && (ACT_OCR_PREVIEW.equals(request.getAction()) || ACT_OCR_REFINE.equals(request.getAction()))){
-                sendBroadcast(new Intent(ACTION_PREVIEW).setPackage(getPackageName())
-                        .putExtra("session",request.getLongExtra("session",-1)).putExtra("permission_required",true));
+                sendBroadcast(new Intent(ACTION_PREVIEW).setPackage(getPackageName()).putExtra("session",request.getLongExtra("session",-1)).putExtra("permission_required",true));
             }else{
-                startActivity(new Intent(this,OcrActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_NO_ANIMATION));
-                Toast.makeText(this,"屏幕共享已结束，请重新授权后识别",Toast.LENGTH_LONG).show();
+                OcrActivity.launch(this);
+                Toast.makeText(this,"录屏授权已被占用，请重新授权",Toast.LENGTH_LONG).show();
             }
         }
         void resizeCapture(int width,int height){
@@ -559,8 +557,8 @@ public class MainActivity extends Activity {
                     }
                     if(bitmap==null){
                         if(retryable && ++attempts<25){captureMain.postDelayed(this,80);return;}
-                        captureFailed(preview,region,session,operation,error==null?"尚未收到屏幕画面，请稍后重试"
-                                :retryable?"屏幕帧暂时不可用，请稍后重试":"截图失败："+error.getMessage());
+                        if(error==null){finishPreviewOperation(operation);requireProjection(operationRequest);return;}
+                        captureFailed(preview,region,session,operation,retryable?"屏幕帧暂时不可用，请稍后重试":"截图失败："+error.getMessage());
                         return;
                     }
                     if(preview){
@@ -839,21 +837,18 @@ public class MainActivity extends Activity {
             Notification n=builder.setSmallIcon(android.R.drawable.ic_menu_search).setContentTitle("OCR 识别结果").setContentText(q).setContentIntent(p).setAutoCancel(true).build();
             ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(43,n);
         }
-        void stopCapture(){
-            boolean wasReady=READY;
-            previewSession=0;pendingPreview=null;activeRequest=null;
-            // Stopping MediaProjection does not cancel an ML Kit Task. Keep
-            // its operation lock and watchdog until its callback or watchdog
-            // retires it; a renewed projection must not overlap that client.
+        void stopCapture(){stopCapture(false);}
+        void stopCapture(boolean revoked){
+            boolean wasReady=READY;previewSession=0;pendingPreview=null;activeRequest=null;
             if(previewFrame!=null){previewFrame.close();previewFrame=null;}
-            VirtualDisplay v=vd; vd=null;
-            ScreenCaptureFrames r=captureFrames; captureFrames=null;
-            MediaProjection p=projection; projection=null;
-            READY=false;
-            if(wasReady)sendBroadcast(new Intent(ACTION_STOPPED).setPackage(getPackageName()));
-            if(v!=null) v.release();
-            if(r!=null) r.close();
-            if(p!=null) try{ p.stop(); }catch(Exception ignored){}
+            VirtualDisplay v=vd;vd=null;ScreenCaptureFrames r=captureFrames;captureFrames=null;MediaProjection p=projection;projection=null;READY=false;
+            if(wasReady){sendBroadcast(new Intent(ACTION_STOPPED).setPackage(getPackageName()).putExtra("revoked",revoked));if(revoked)postReauth();}
+            if(v!=null)v.release();if(r!=null)r.close();if(p!=null)try{p.stop();}catch(Exception ignored){}
+        }
+        void postReauth(){
+            PendingIntent p=PendingIntent.getActivity(this,4,new Intent(this,OcrActivity.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+            Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,CH):new Notification.Builder(this);
+            ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(44,b.setSmallIcon(android.R.drawable.ic_menu_camera).setContentTitle("录屏授权已被占用").setContentText("点击重新授权").setOngoing(true).setAutoCancel(true).setContentIntent(p).build());
         }
         void stopCaptureService(){stopSelf();}
         @Override public void onDestroy(){
