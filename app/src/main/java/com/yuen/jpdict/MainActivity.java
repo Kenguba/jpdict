@@ -108,7 +108,7 @@ public class MainActivity extends Activity {
         root.addView(button("📷 屏幕 OCR", v->startActivity(new Intent(this,OcrActivity.class))));
         TextView note=text("支持系统查词与欧路词典。\n"
                 +"轻点浮动按钮：打开原生悬浮搜索。\n"
-                    +"拖动浮动按钮：对准文字停留 500ms 后识别，高亮后松手查词；来回划过文字可选定范围，屏幕底部指针自动移到按钮下方。原地长按 700ms 打开方向摇杆：上方句子、右侧日语、下方中文，所选语言与主页共用并保存。\n"
+                    +"拖动浮动按钮：对准文字停留 350ms 后识别，高亮后松手查词；来回划过文字可选定范围，屏幕底部指针自动移到按钮下方。原地长按 700ms 打开方向摇杆：上方句子、右侧日语、下方中文，所选语言与主页共用并保存。\n"
                 +"屏幕共享只请求“共享整个屏幕”。");
         root.addView(note);
         setContentView(root);
@@ -452,7 +452,7 @@ public class MainActivity extends Activity {
                 if(vd==null)throw new IllegalStateException("屏幕捕获窗口创建失败");
                 READY=true;
                 NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
-                nm.cancel(44);nm.notify(42,notification("录屏 OCR 已开启","拖动停留 500ms 取词；长按选择并保存识别语言"));
+                nm.cancel(44);nm.notify(42,notification("录屏 OCR 已开启","拖动停留 350ms 取词；长按选择并保存识别语言"));
                 sendBroadcast(new Intent(ACTION_READY).setPackage(getPackageName()));
             }catch(RuntimeException error){
                 stopCapture();stopSelf();
