@@ -434,17 +434,17 @@ final class OcrPickupController implements AutoCloseable {
     private final class SelectionView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint pointerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF ringRect = new RectF();
         private final View marker = new View(context) {
             @Override protected void onDraw(Canvas canvas) {
                 float cx = getWidth()/2f, cy = getHeight()/2f;
                 canvas.drawCircle(cx, cy, 4*density, pointerPaint);
                 // Same translucent ink as the dot: opaque strokes would erase
                 // glyphs from the MediaProjection input near the aim point.
-                if (!armed && dwellProgress > 0f && dwellProgress < 1f) {
-                    ringRect.set(cx-8*density, cy-8*density, cx+8*density, cy+8*density);
-                    canvas.drawArc(ringRect, -90, dwellProgress*360, false, ringPaint);
+                // Dwell progress fills the dot itself; there is no outer ring.
+                if (!armed && dwellProgress > 0f) {
+                    pointerPaint.setStyle(Paint.Style.FILL);
+                    canvas.drawCircle(cx, cy, 4*density*dwellProgress, pointerPaint);
+                    pointerPaint.setStyle(Paint.Style.STROKE);
                 }
             }
         };
@@ -453,7 +453,6 @@ final class OcrPickupController implements AutoCloseable {
         private Picture frozen;
         SelectionView(Context c) {
             super(c);
-            ringPaint.setStyle(Paint.Style.STROKE); ringPaint.setStrokeWidth(1.5f*density); ringPaint.setColor(0x66168af2);
             pointerPaint.setStyle(Paint.Style.STROKE); pointerPaint.setStrokeWidth(density);
             pointerPaint.setColor(selected == null ? 0x66168af2 : 0x6600a777);
             // A child surface follows the bubble without a separate screen-position redraw.
