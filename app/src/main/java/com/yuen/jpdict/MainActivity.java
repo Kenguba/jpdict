@@ -393,6 +393,7 @@ public class MainActivity extends Activity {
         OcrPickupMode previewMode=OcrPickupMode.WORD;
         final Handler captureMain=new Handler(Looper.getMainLooper());
         final Set<Long> retiredPreviewOperations=new HashSet<>();
+        final java.util.concurrent.ExecutorService phraseQueries=java.util.concurrent.Executors.newSingleThreadExecutor(runnable->new Thread(runnable,"jpdict-phrase"));
         static final Set<Long> RETIRED_PREVIEW_TASKS=new HashSet<>();
         final Runnable previewWatchdog=()->timeoutPreviewOperation(previewWatchdogSession);
         @Override public void onCreate(){
@@ -417,7 +418,7 @@ public class MainActivity extends Activity {
                 return START_NOT_STICKY;
             }
             if(ACT_OCR_TAP.equals(a)){
-                if(captureAlive())captureBand(in);else requireProjection(in);
+                if(captureAlive())captureOnce(in);else requireProjection(in);
                 return START_NOT_STICKY;
             }
             if(ACT_OCR_CANCEL.equals(a)){
@@ -508,8 +509,10 @@ public class MainActivity extends Activity {
             final Intent operationRequest=request==null?new Intent(ACT_OCR):new Intent(request);
             final boolean preview=ACT_OCR_PREVIEW.equals(operationRequest.getAction());
             final boolean region=ACT_OCR_REGION.equals(operationRequest.getAction());
+            final boolean tap=ACT_OCR_TAP.equals(operationRequest.getAction());
+            final boolean sessionBound=preview||tap;
             final long session=operationRequest.getLongExtra("session",0);
-            final long operation=preview?session:-android.os.SystemClock.elapsedRealtimeNanos();
+            final long operation=sessionBound?session:-android.os.SystemClock.elapsedRealtimeNanos();
             if(retiredPreviewTaskCount()>=2){
                 reportOcrFailure(operationRequest,STALLED_ERROR);
                 return;
@@ -519,11 +522,16 @@ public class MainActivity extends Activity {
                 pendingPreview=operationRequest;
                 if(displaced!=null && ACT_OCR_TAP.equals(displaced.getAction()))
                     reportOcrFailure(displaced,"取词会话已失效，请重新拖动");
-                if(preview)sendPreviewStatus(session,"queued");
-                if(!preview || session!=previewSession){previewSession=0;
+                if(sessionBound)sendPreviewStatus(session,"queued");
+                if(!sessionBound || session!=previewSession){previewSession=0;
                     if(previewFrame!=null){previewFrame.close();previewFrame=null;}}
                 if(!previewInFlight)captureMain.post(this::runPendingPreview);
                 return;
+            }
+            final Rect target=tap?(Rect)operationRequest.getParcelableExtra("target"):null;
+            if(tap){
+                previewSession=session;
+                if(target==null || target.isEmpty()){sendRefined(session,null,"取词区域无效",null);return;}
             }
             if(previewSession!=session){previewSession=0;
                 if(previewFrame!=null){previewFrame.close();previewFrame=null;}}
@@ -534,7 +542,7 @@ public class MainActivity extends Activity {
             final int rh=region?operationRequest.getIntExtra("h",h):h;
 
             activeRequest=operationRequest;
-            if(preview){
+            if(sessionBound){
                 previewSession=session;
                 previewMode=OcrPickupMode.fromValue(operationRequest.getStringExtra("pickup_mode"));
                 previewLanguage=previewMode==OcrPickupMode.ENGLISH?OcrLanguageSettings.Language.ENGLISH
@@ -547,105 +555,76 @@ public class MainActivity extends Activity {
             captureMain.postDelayed(new Runnable(){
                 int attempts;
                 @Override public void run(){
-                if(operation!=previewOperation || activeRequest==null || (preview && session!=previewSession)){
+                if(operation!=previewOperation || activeRequest==null || (sessionBound && session!=previewSession)){
                     finishPreviewOperation(operation);return;}
                 if(!captureAlive()){finishPreviewOperation(operation);requireProjection(operationRequest);return;}
                 final ScreenCaptureFrames source=captureFrames;
-                Rect crop=region?new Rect(rx,ry,rx+rw,ry+rh):null;
+                Rect crop=region?new Rect(rx,ry,rx+rw,ry+rh):tap?new Rect(target):null;
                 try{source.copyLatest(crop,(bitmap,error,retryable)->{
                     // Copy completion may arrive after cancellation, rotation or
                     // a renewed projection. Only the owning capture can publish.
-                    if(operation!=previewOperation || activeRequest==null || (preview && session!=previewSession)){
+                    if(operation!=previewOperation || activeRequest==null || (sessionBound && session!=previewSession)){
                         if(bitmap!=null)bitmap.recycle();
                         finishPreviewOperation(operation);return;
                     }
                     if(source!=captureFrames){
                         if(bitmap!=null)bitmap.recycle();
-                        captureFailed(preview,region,session,operation,"屏幕画面已变化，请重新取词");return;
+                        if(tap)sendRefined(session,null,"屏幕画面已变化，请重新取词",null);
+                        else captureFailed(preview,region,session,operation,"屏幕画面已变化，请重新取词");return;
                     }
                     if(bitmap==null){
-                        if(retryable && ++attempts<(source.hasFrame?25:15)){captureMain.postDelayed(this,80);return;}
+                        if(retryable && ++attempts<(tap?15:(source.hasFrame?25:15))){captureMain.postDelayed(this,80);return;}
                         if(error==null||!source.hasFrame){finishPreviewOperation(operation);requireProjection(operationRequest);return;}
+                        if(tap){sendRefined(session,null,retryable?"屏幕帧暂时不可用，请稍后重试":"截图失败："+error.getMessage(),null);return;}
                         captureFailed(preview,region,session,operation,retryable?"屏幕帧暂时不可用，请稍后重试":"截图失败："+error.getMessage());
                         return;
                     }
-                    if(preview){
+                    if(tap){
+                        runSelection(bitmap,new Rect(0,0,bitmap.getWidth(),bitmap.getHeight()),
+                                operationRequest.getFloatExtra("aim_x",0)-target.left,
+                                operationRequest.getFloatExtra("aim_y",0)-target.top,
+                                operationRequest.getFloatExtra("tolerance",0),session,null,null,"准星附近没有文字，请重新对准");
+                    }else if(preview){
                         sendBroadcast(new Intent(ACTION_PREVIEW_FRAME).setPackage(getPackageName()).putExtra("session",session));
                         recognizePreview(bitmap,session);
                     }else recognize(bitmap,region,operation);
                 });}catch(RuntimeException error){
-                    captureFailed(preview,region,session,operation,"截图失败："+error.getMessage());
+                    if(tap)sendRefined(session,null,"截图失败："+error.getMessage(),null);
+                    else captureFailed(preview,region,session,operation,"截图失败："+error.getMessage());
                 }
                 }
-            },preview?100:280);
+            },sessionBound?100:280);
         }
-        /** Dwell-tap fast path: capture only the aim band and refine it in one
-         * pass, skipping the full-screen preview. Serialized with preview
-         * operations through the same in-flight gate and pending slot. */
-        void captureBand(Intent request){
-            final Intent operationRequest=new Intent(request);
-            final long session=operationRequest.getLongExtra("session",0);
-            final Rect target=operationRequest.getParcelableExtra("target");
-            if(retiredPreviewTaskCount()>=2){reportOcrFailure(operationRequest,STALLED_ERROR);return;}
-            if(previewInFlight || pendingPreview!=null){
-                Intent displaced=pendingPreview;
-                pendingPreview=operationRequest;
-                if(displaced!=null && ACT_OCR_TAP.equals(displaced.getAction()))
-                    reportOcrFailure(displaced,"取词会话已失效，请重新拖动");
+        /** One selection read over an already-captured bitmap: the dwell-tap
+         * band (frame == null, the bitmap is the band crop and is recycled)
+         * and preview refinement (frame != null, the borrowed preview frame
+         * is closed and released) share everything but the cleanup. */
+        void runSelection(Bitmap bitmap,Rect target,float x,float y,float tolerance,long session,
+                MultilingualOcrRecognizer.Region seed,OcrPreviewFrame frame,String emptyError){
+            if(ocrRecognizer==null){
+                releaseSelectionFrame(bitmap,frame);
+                sendRefined(session,null,"OCR 识别器尚未就绪",null);
                 return;
             }
-            previewSession=session;
-            if(target==null || target.isEmpty()){sendRefined(session,null,"取词区域无效",null);return;}
-            if(!captureAlive() || captureFrames.missingFrame()){requireProjection(operationRequest);return;}
-            previewMode=OcrPickupMode.fromValue(operationRequest.getStringExtra("pickup_mode"));
-            previewLanguage=previewMode==OcrPickupMode.ENGLISH?OcrLanguageSettings.Language.ENGLISH
-                    :previewMode==OcrPickupMode.JAPANESE?OcrLanguageSettings.Language.JAPANESE
-                    :previewMode==OcrPickupMode.CHINESE?OcrLanguageSettings.Language.CHINESE
-                    :previewMode==OcrPickupMode.SENTENCE?OcrLanguageSettings.Language.MIXED
-                    :operationRequest.hasExtra("language")?OcrLanguageSettings.Language.fromStored(operationRequest.getStringExtra("language")):OcrLanguageSettings.get(this).language();
-            activeRequest=operationRequest;
-            beginPreviewOperation(session);
-            final ScreenCaptureFrames source=captureFrames;
-            captureMain.postDelayed(new Runnable(){
-                int attempts;
-                @Override public void run(){
-                    if(session!=previewSession || activeRequest==null){finishPreviewOperation(session);return;}
-                    if(!captureAlive()){finishPreviewOperation(session);requireProjection(operationRequest);return;}
-                    try{source.copyLatest(new Rect(target),(bitmap,error,retryable)->{
-                        if(session!=previewSession){if(bitmap!=null)bitmap.recycle();finishPreviewOperation(session);return;}
-                        if(source!=captureFrames){
-                            if(bitmap!=null)bitmap.recycle();
-                            sendRefined(session,null,"屏幕画面已变化，请重新取词",null);return;
+            modelOperation=session;
+            final OcrPickupMode requestMode=previewMode;
+            final OcrLanguageSettings.Language requestLanguage=previewLanguage;
+            ocrRecognizer.recognizeSelection(bitmap,target,seed,x,y,tolerance,requestLanguage,
+                    requestMode==OcrPickupMode.SENTENCE,new MultilingualOcrRecognizer.SelectionCallback(){
+                        public void onSuccess(String text,String phrase){
+                            try{
+                                String cleaned=requestLanguage==OcrLanguageSettings.Language.ENGLISH?OcrPickupMode.ENGLISH.clean(text):requestMode.clean(text);
+                                sendRefined(session,cleaned,cleaned.isEmpty()?emptyError:null,phrase);
+                            }finally{releaseSelectionFrame(bitmap,frame);}
                         }
-                        if(bitmap==null){
-                            if(retryable && ++attempts<15){captureMain.postDelayed(this,80);return;}
-                            if(error==null || !source.hasFrame){finishPreviewOperation(session);requireProjection(operationRequest);return;}
-                            sendRefined(session,null,"截图失败："+error.getMessage(),null);return;
+                        public void onFailure(Exception failure){
+                            try{sendRefined(session,null,failure.getMessage(),null);}finally{releaseSelectionFrame(bitmap,frame);}
                         }
-                        if(ocrRecognizer==null){bitmap.recycle();sendRefined(session,null,"OCR 识别器尚未就绪",null);return;}
-                        modelOperation=session;
-                        final OcrPickupMode requestMode=previewMode;
-                        final OcrLanguageSettings.Language requestLanguage=previewLanguage;
-                        ocrRecognizer.recognizeSelection(bitmap,new Rect(0,0,bitmap.getWidth(),bitmap.getHeight()),null,
-                                operationRequest.getFloatExtra("aim_x",0)-target.left,
-                                operationRequest.getFloatExtra("aim_y",0)-target.top,
-                                operationRequest.getFloatExtra("tolerance",0),requestLanguage,
-                                requestMode==OcrPickupMode.SENTENCE,new MultilingualOcrRecognizer.SelectionCallback(){
-                                    public void onSuccess(String text,String phrase){
-                                        try{
-                                            String cleaned=requestLanguage==OcrLanguageSettings.Language.ENGLISH?OcrPickupMode.ENGLISH.clean(text):requestMode.clean(text);
-                                            sendRefined(session,cleaned,cleaned.isEmpty()?"准星附近没有文字，请重新对准":null,phrase);
-                                        }finally{bitmap.recycle();}
-                                    }
-                                    public void onFailure(Exception failure){
-                                        try{sendRefined(session,null,failure.getMessage(),null);}finally{bitmap.recycle();}
-                                    }
-                                });
-                    });}catch(RuntimeException error){
-                        sendRefined(session,null,"截图失败："+error.getMessage(),null);
-                    }
-                }
-            },100);
+                    });
+        }
+        void releaseSelectionFrame(Bitmap bitmap,OcrPreviewFrame frame){
+            if(frame!=null){frame.close();frame.release();}
+            else bitmap.recycle();
         }
         void captureFailed(boolean preview,boolean region,long session,long operation,String error){
             if(preview)sendPreview(session,null,error);
@@ -665,7 +644,7 @@ public class MainActivity extends Activity {
         void runPendingPreview(){
             if(previewInFlight || pendingPreview==null)return;
             Intent next=pendingPreview;pendingPreview=null;
-            if(ACT_OCR_TAP.equals(next.getAction()))captureBand(next);else captureOnce(next);
+            captureOnce(next);
         }
         void finishPreviewOperation(long session){
             retiredPreviewOperations.remove(session);
@@ -771,7 +750,6 @@ public class MainActivity extends Activity {
             }
             activeRequest=new Intent(request);
             beginPreviewOperation(session);
-            modelOperation=session;
             String seedText=request.getStringExtra("seed");
             MultilingualOcrRecognizer.Region seed=seedText==null?null:new MultilingualOcrRecognizer.Region(seedText,target);
             if(seed!=null){
@@ -783,24 +761,60 @@ public class MainActivity extends Activity {
                         if(!bounds.isEmpty() && target.contains(bounds))seed.selectedBounds.add(bounds);
                     }
             }
-            final OcrPickupMode requestMode=previewMode;
-            final OcrLanguageSettings.Language requestLanguage=previewLanguage;
-            ocrRecognizer.recognizeSelection(bitmap,target,seed,request.getFloatExtra("aim_x",0),request.getFloatExtra("aim_y",0),request.getFloatExtra("tolerance",0),requestLanguage,requestMode==OcrPickupMode.SENTENCE,new MultilingualOcrRecognizer.SelectionCallback(){
-                public void onSuccess(String text,String phrase){try{
-                    String cleaned=requestLanguage==OcrLanguageSettings.Language.ENGLISH?OcrPickupMode.ENGLISH.clean(text):requestMode.clean(text);
-                    sendRefined(session,cleaned,cleaned.isEmpty()?"准星附近没有拉丁字母单词，请重新对准":null,phrase);
-                }finally{frame.close();frame.release();}}
-                public void onFailure(Exception error){try{sendRefined(session,null,error.getMessage());}finally{frame.close();frame.release();}}
-            });
+            runSelection(bitmap,target,request.getFloatExtra("aim_x",0),request.getFloatExtra("aim_y",0),request.getFloatExtra("tolerance",0),session,seed,frame,"准星附近没有拉丁字母单词，请重新对准");
         }
         void sendRefined(long session,String text,String error){ sendRefined(session,text,error,null); }
         void sendRefined(long session,String text,String error,String phrase){
             finishPreviewOperation(session);
             if(session!=previewSession)return;
+            if(error!=null || text==null || phrase==null || phrase.equals(text)){
+                broadcastRefined(session,text,error);
+                return;
+            }
+            // Phrase verification leaves the capture lane entirely: the
+            // operation is already finished above, and the bounded,
+            // deadline-capped dictionary check runs on its own thread.
+            // The install queue (repository.execute) is never used here:
+            // every call into it would also reload and recover storage.
+            try{
+                phraseQueries.execute(()->{
+                    String chosen=resolvePhrase(text,phrase);
+                    captureMain.post(()->{ if(session==previewSession) broadcastRefined(session,chosen,null); });
+                });
+            }catch(java.util.concurrent.RejectedExecutionException full){
+                broadcastRefined(session,text,error);
+            }
+        }
+        void broadcastRefined(long session,String text,String error){
             Intent out=new Intent(ACTION_PREVIEW).setPackage(getPackageName()).putExtra("session",session).putExtra("refined",true);
             if(text!=null)out.putExtra("text",text);if(error!=null)out.putExtra("error",error);
-            if(phrase!=null)out.putExtra("phrase",phrase);
             sendBroadcast(out);
+        }
+        /** The longest dictionary-verified candidate containing the picked
+         * word wins; candidates are built around every occurrence of the
+         * word in the line, not just the first. Anything else (no phrase,
+         * no match, dictionaries unavailable) falls back to the word. */
+        String resolvePhrase(String text,String phrase){
+            String[] words=phrase.split(" ");
+            if(words.length<2)return text;
+            java.util.LinkedHashSet<String> candidates=new java.util.LinkedHashSet<>();
+            for(int at=0;at<words.length;at++){
+                if(!words[at].equals(text))continue;
+                for(int len=words.length;len>=2;len--)
+                    for(int start=Math.max(0,at-len+1);start<=at && start+len<=words.length;start++){
+                        StringBuilder joined=new StringBuilder();
+                        for(int i=start;i<start+len;i++){ if(joined.length()>0)joined.append(' '); joined.append(words[i]); }
+                        candidates.add(joined.toString());
+                    }
+            }
+            if(candidates.isEmpty())return text;
+            try{
+                DictionaryRepository repository=DictionaryRepository.get(this);
+                repository.ensureLoaded(loadError->{});
+                java.util.Set<String> matches=repository.matchTerms(new java.util.ArrayList<>(candidates));
+                for(String candidate:candidates) if(matches.contains(candidate)) return candidate;
+            }catch(Exception ignored){ /* fall back to the picked word */ }
+            return text;
         }
         void sendPreview(long session,java.util.List<MultilingualOcrRecognizer.Region> regions,String error){
             finishPreviewOperation(session);
@@ -932,6 +946,7 @@ public class MainActivity extends Activity {
         void stopCaptureService(){stopSelf();}
         @Override public void onDestroy(){
             captureMain.removeCallbacksAndMessages(null);
+            phraseQueries.shutdownNow();
             if(previewInFlight && modelOperation==previewOperation){
                 retiredPreviewOperations.add(previewOperation);
                 synchronized(RETIRED_PREVIEW_TASKS){RETIRED_PREVIEW_TASKS.add(previewOperation);}

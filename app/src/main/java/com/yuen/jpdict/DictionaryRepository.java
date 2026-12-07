@@ -430,7 +430,12 @@ final class DictionaryRepository {
         Set<String> matches = new HashSet<>();
         if (terms == null || terms.isEmpty()) return matches;
         List<String> remaining = new ArrayList<>(new LinkedHashSet<>(terms));
+        // Same bounds as suggest(): phrase verification rides the pickup path,
+        // so it must never fan out over every installed dictionary unbounded.
+        long deadline = System.nanoTime() + 280000000L;
+        int visited = 0;
         for (Dictionary dictionary : snapshot) if (dictionary.enabled) {
+            if (++visited > 8 || System.nanoTime() > deadline) break;
             MdictReader.checkCancelled();
             try { matches.addAll(readers.read(dictionary.mdx(), reader -> reader.containsKeys(remaining))); }
             catch (MdictReader.Failure failure) { if (failure.error == MdictReader.Error.CANCELLED) throw failure; }

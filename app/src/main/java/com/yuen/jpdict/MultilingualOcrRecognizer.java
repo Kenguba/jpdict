@@ -104,6 +104,12 @@ final class MultilingualOcrRecognizer implements AutoCloseable {
     /** Same-line phrase assembled by the latest selection pass. Selection work
      * is serialized on the single worker, so one slot is enough. */
     private volatile String phraseCandidate;
+    /** First-pass quality floor for skipping the enhanced pass when no preview
+     * seed exists: quality is the per-letter script score plus ML Kit
+     * confidence, so a read by the matching script scores ~5 per letter while
+     * a cross-script misread scores ~1. A seedless candidate under the floor
+     * is a guess, and guesses still earn the enhanced pass. */
+    private static final float SEEDLESS_SKIP_QUALITY = 3f;
 
     MultilingualOcrRecognizer() {
         this(TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS),
@@ -191,7 +197,10 @@ final class MultilingualOcrRecognizer implements AutoCloseable {
                 if (candidate != null && candidate != seed) merge(found, candidate);
                 // A first-pass candidate at least as good as the seed makes the
                 // enhanced pass redundant; weak reads still get both passes.
-                next(null, candidate != null && candidate != seed && (seed == null || candidate.quality >= seed.quality));
+                // Seedless reads have no seed to beat, so an absolute floor
+                // stands in for it instead of skipping on any candidate.
+                next(null, candidate != null && candidate != seed
+                        && candidate.quality >= (seed == null ? SEEDLESS_SKIP_QUALITY : seed.quality));
             }
             public void onFailure(Exception error) { next(error, false); }
             private void next(Exception error, boolean skip) {
@@ -322,7 +331,14 @@ final class MultilingualOcrRecognizer implements AutoCloseable {
     }
     private static boolean chainable(Region region) {
         String cleaned = OcrPickupMode.ENGLISH.clean(region.text);
-        return !cleaned.isEmpty() && cleaned.indexOf(' ') < 0;
+        if (cleaned.isEmpty() || cleaned.indexOf(' ') >= 0) return false;
+        // clean() erases punctuation glued to a word, so test the raw text:
+        // an element carrying clause punctuation ends the run just like a
+        // standalone punctuation element does.
+        String raw = region.text;
+        for (int i = 0; i < raw.length(); i++)
+            if (",;:!?，。；：！？、—…".indexOf(raw.charAt(i)) >= 0) return false;
+        return true;
     }
     private OcrLanguageSettings.Language language() {
         return languageSettings == null ? OcrLanguageSettings.Language.MIXED : languageSettings.language();

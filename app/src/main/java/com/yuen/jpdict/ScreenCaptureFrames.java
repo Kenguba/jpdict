@@ -19,11 +19,14 @@ final class ScreenCaptureFrames implements AutoCloseable {
     private final Handler callbackHandler;
     private volatile boolean closed;
     volatile boolean hasFrame;
-    /** Last drained frame across instances; readers judge liveness by age so a
-     * silently stalled projection (frames stopped, session alive) is visible. */
+    /** Instance currently serving the projection. Readers judge liveness from
+     * its own frame state, never a bare frame age: a healthy projection
+     * showing a still page delivers no new frames for seconds at a time. */
+    private static volatile ScreenCaptureFrames active;
     private static volatile long lastFrameAt;
     static boolean liveFrame() {
-        return lastFrameAt != 0 && android.os.SystemClock.uptimeMillis() - lastFrameAt < 500;
+        ScreenCaptureFrames current = active;
+        return current != null && !current.missingFrame();
     }
     private final long startedAt = android.os.SystemClock.uptimeMillis();
     private Image latest;
@@ -36,6 +39,7 @@ final class ScreenCaptureFrames implements AutoCloseable {
         reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3);
         thread.start(); worker = new Handler(thread.getLooper());
         reader.setOnImageAvailableListener(this::drainLatest, worker);
+        active = this;
     }
 
     private void drainLatest(ImageReader source) {
@@ -97,6 +101,7 @@ final class ScreenCaptureFrames implements AutoCloseable {
     @Override public void close() {
         if (closed) return;
         closed = true;
+        if (active == this) { active = null; lastFrameAt = 0; }
         // Closing an ImageReader also invalidates acquired Images. Queue disposal
         // behind any copy rather than blocking the UI or racing its native buffer.
         worker.post(() -> {

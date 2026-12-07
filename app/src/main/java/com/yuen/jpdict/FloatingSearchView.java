@@ -1282,7 +1282,7 @@ final class FloatingSearchView extends FrameLayout {
         drawerPageBackground.setCornerRadius(sink ? dp(18) * drawerGeometry.fraction : 0);
         page.setClipToOutline(sink && visible);
         drawerDismiss.setVisibility(visible ? VISIBLE : GONE);
-        drawerDismiss.setTranslationX(drawerMode == DrawerStyleSettings.Mode.OVERLAY ? 0 : Math.max(0, drawerGeometry.pageX));
+        drawerDismiss.setTranslationX(drawerMode == DrawerStyleSettings.Mode.OVERLAY ? 0 : drawerWidth * drawerGeometry.fraction);
         drawerDismiss.setTranslationZ(pageElevation + (push && visible ? dp(1) : 0));
         drawerDismiss.setBackgroundColor(((int) (drawerGeometry.shade * 255) << 24) | 0x020813);
         drawer.applyOpeningFraction(drawerGeometry.fraction);

@@ -8,7 +8,7 @@ final class DrawerStyleSettings {
     enum Mode {
         FULL_PAGE("full_page", "整页切换", "Full-page", "菜单整页滑入，主页同步右移，如同翻页", "整页横滑", "原版宽度"),
         OVERLAY("overlay", "覆盖展开", "Overlay", "菜单覆盖主页，背景渐暗，轻触空白关闭", "覆盖菜单", "主页静止"),
-        PUSH("push", "推动页面", "Push", "菜单推动主页右移，右侧在前且无遮罩", "推动主页", "右侧在前");
+        PUSH("push", "推动页面", "Push", "菜单推动主页右移，右侧在前", "推动主页", "右侧在前");
 
         final String key, title, english, description, firstTag, secondTag;
         Mode(String key, String title, String english, String description, String firstTag, String secondTag) {
