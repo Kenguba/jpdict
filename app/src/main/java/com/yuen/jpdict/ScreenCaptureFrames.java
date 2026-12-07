@@ -36,11 +36,11 @@ final class ScreenCaptureFrames implements AutoCloseable {
         if (closed) return;
         try {
             Image next = source.acquireLatestImage();
+            failure = null;
             if (next == null) return;
             if (latest != null) latest.close();
             latest = next;
             hasFrame = true;
-            failure = null;
         } catch (RuntimeException error) {
             failure = error;
         }

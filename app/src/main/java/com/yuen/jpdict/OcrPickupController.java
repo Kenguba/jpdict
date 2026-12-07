@@ -257,6 +257,7 @@ final class OcrPickupController implements AutoCloseable {
                         return true;
                     case MotionEvent.ACTION_CANCEL:
                         main.removeCallbacks(hold); main.removeCallbacks(dwellTick); pressed = null;
+                        if (generation != gestureGeneration) return true;
                         if (moved) host.move(start.left, start.top);
                         cancel(); return true;
                     default: return true;

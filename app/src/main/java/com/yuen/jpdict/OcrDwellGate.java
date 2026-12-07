@@ -11,7 +11,7 @@ package com.yuen.jpdict;
  */
 final class OcrDwellGate {
     static final long DELAY_MS = 700;
-    private static final long BUCKET_MS = 75, SETTLE_MS = 80, MAX_DT_MS = 150;
+    private static final long BUCKET_MS = 100, SETTLE_MS = 100, MAX_DT_MS = 150;
     private final float innerSq, outerSq, still, flick;
     private float ax, ay, px, py, cx, cy;
     private long pt, ct, lastNow, stillMs, banked;
