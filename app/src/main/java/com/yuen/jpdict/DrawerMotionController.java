@@ -17,7 +17,7 @@ final class DrawerMotionController {
     /** Units are fractions of the original drawer width, and fractions/second. */
     static final class Spring {
         float position, velocity, target;
-        float omega = 25, zeta = .89f;
+        float omega = 25, zeta = .78f;
 
         boolean step(float seconds) {
             float dt = Math.max(.004f, Math.min(.35f, seconds));
@@ -41,10 +41,10 @@ final class DrawerMotionController {
         void update(DrawerStyleSettings.Mode mode, float progress, float limit, float width, float density) {
             fraction = limit <= 0 ? 0 : clamp(progress / limit, 0, 1);
             pageX = mode == DrawerStyleSettings.Mode.OVERLAY ? 0 : width * progress;
-            pageScale = 1 - fraction * (mode == DrawerStyleSettings.Mode.OVERLAY ? .022f
-                    : mode == DrawerStyleSettings.Mode.PUSH ? .028f : 0);
+            pageScale = 1 - fraction * (mode == DrawerStyleSettings.Mode.OVERLAY ? .22f
+                    : mode == DrawerStyleSettings.Mode.PUSH ? .22f : 0);
             menuX = -width * (1 - progress); menuY = 0; menuScale = 1;
-            shade = mode == DrawerStyleSettings.Mode.OVERLAY ? .659f * fraction : 0;
+            shade = mode == DrawerStyleSettings.Mode.OVERLAY ? .56f * fraction : 0;
             if (mode == DrawerStyleSettings.Mode.PUSH) {
                 menuX = -12 * density * (1 - fraction);
                 menuY = 10 * density * (1 - fraction);
@@ -118,7 +118,7 @@ final class DrawerMotionController {
         preview = true; configure(width, ratio == 0 ? 0 : 1);
         stretch = ratio == 0 ? 0 : Math.min(.065f, 1 - ratio) / ratio;
         coefficient = stretch > 0 ? .35f / stretch : .35f;
-        spring.omega = 26; spring.zeta = .87f;
+        spring.omega = 26; spring.zeta = .78f;
     }
 
     void stop() {

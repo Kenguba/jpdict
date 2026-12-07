@@ -1273,8 +1273,8 @@ final class FloatingSearchView extends FrameLayout {
         drawer.setElevation(push ? 0 : dp(18) * drawerGeometry.fraction);
         float pageElevation = push ? dp(16) * drawerGeometry.fraction : 0;
         page.setElevation(pageElevation); textExplosion.setTranslationZ(pageElevation);
-        page.setPivotX(getWidth()); page.setPivotY(getHeight() / 2f - page.getTop());
-        textExplosion.setPivotX(getWidth()); textExplosion.setPivotY(getHeight() / 2f - textExplosion.getTop());
+        page.setPivotX(getWidth() / 2f); page.setPivotY(getHeight() / 2f - page.getTop());
+        textExplosion.setPivotX(getWidth() / 2f); textExplosion.setPivotY(getHeight() / 2f - textExplosion.getTop());
         page.setTranslationX(drawerGeometry.pageX); textExplosion.setTranslationX(drawerGeometry.pageX);
         page.setScaleX(drawerGeometry.pageScale); page.setScaleY(drawerGeometry.pageScale);
         textExplosion.setScaleX(drawerGeometry.pageScale); textExplosion.setScaleY(drawerGeometry.pageScale);

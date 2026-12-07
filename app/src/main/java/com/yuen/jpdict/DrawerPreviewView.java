@@ -264,7 +264,7 @@ final class DrawerPreviewView extends View {
     private void drawPage(Canvas canvas) {
         canvas.save();
         canvas.translate(geometry.pageX, 0);
-        canvas.scale(geometry.pageScale, geometry.pageScale, phone.width(), phone.height() / 2);
+        canvas.scale(geometry.pageScale, geometry.pageScale, phone.width() / 2f, phone.height() / 2);
         float radius = mode == DrawerStyleSettings.Mode.PUSH ? 12 * density : 0;
         paint.setColor(AppTheme.isDark() ? 0xff122036 : 0xffced8e5);
         canvas.drawRoundRect(-3 * density, 0, phone.width(), phone.height(), radius, radius, paint);
