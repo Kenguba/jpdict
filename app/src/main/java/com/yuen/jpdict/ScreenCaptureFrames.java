@@ -18,8 +18,9 @@ final class ScreenCaptureFrames implements AutoCloseable {
     private final Handler worker;
     private final Handler callbackHandler;
     private volatile boolean closed;
+    volatile boolean hasFrame;
+    private final long startedAt = android.os.SystemClock.uptimeMillis();
     private Image latest;
-    private long latestAt;
     private RuntimeException failure;
 
     ScreenCaptureFrames(int width, int height, Handler handler) {
@@ -38,7 +39,7 @@ final class ScreenCaptureFrames implements AutoCloseable {
             if (next == null) return;
             if (latest != null) latest.close();
             latest = next;
-            latestAt = android.os.SystemClock.elapsedRealtimeNanos();
+            hasFrame = true;
             failure = null;
         } catch (RuntimeException error) {
             failure = error;
@@ -46,20 +47,16 @@ final class ScreenCaptureFrames implements AutoCloseable {
     }
 
     Surface surface() { return reader.getSurface(); }
+    boolean missingFrame() { return closed || (!hasFrame && android.os.SystemClock.uptimeMillis() - startedAt >= 1200); }
 
     void copyLatest(Rect crop, CopyCallback callback) {
-        long requestedAt = android.os.SystemClock.elapsedRealtimeNanos();
         if (closed || !worker.post(() -> {
             if (closed) { deliver(callback, null, new IllegalStateException("屏幕捕获已关闭"), false); return; }
             drainLatest(reader);
             if (failure != null) { deliver(callback, null, failure, true); return; }
-            if (latest == null || (requestedAt - latestAt > 1_500_000_000L && latestAt > 0)) {
-                if (latest != null) { latest.close(); latest = null; }
-                deliver(callback, null, null, true); return;
-            }
+            if (latest == null) { deliver(callback, null, null, true); return; }
             try {
                 Bitmap bitmap = copy(latest, crop);
-                latest.close(); latest = null;
                 deliver(callback, bitmap, null, false);
             } catch (Exception error) { deliver(callback, null, error, false); }
         })) deliver(callback, null, new IllegalStateException("屏幕捕获已关闭"), false);

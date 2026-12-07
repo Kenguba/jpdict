@@ -108,7 +108,7 @@ public class MainActivity extends Activity {
         root.addView(button("📷 屏幕 OCR", v->startActivity(new Intent(this,OcrActivity.class))));
         TextView note=text("支持系统查词与欧路词典。\n"
                 +"轻点浮动按钮：打开原生悬浮搜索。\n"
-                    +"拖动浮动按钮：对准文字停留 1000ms 后识别，高亮后松手查词；来回划过文字可选定范围，屏幕底部指针自动移到按钮下方。原地长按 700ms 打开方向摇杆：上方句子、右侧日语、下方中文，所选语言与主页共用并保存。\n"
+                    +"拖动浮动按钮：对准文字停留 700ms 后识别，高亮后松手查词；来回划过文字可选定范围，屏幕底部指针自动移到按钮下方。原地长按 700ms 打开方向摇杆：上方句子、右侧日语、下方中文，所选语言与主页共用并保存。\n"
                 +"屏幕共享只请求“共享整个屏幕”。");
         root.addView(note);
         setContentView(root);
@@ -379,7 +379,7 @@ public class MainActivity extends Activity {
         public static final String ACTION_RESULT="com.yuen.jpdict.OCR_RESULT";
         public static final String ACTION_STOPPED="com.yuen.jpdict.OCR_STOPPED";
         public static final String ACTION_READY="com.yuen.jpdict.OCR_READY";
-        public static volatile boolean READY=false;
+        public static volatile boolean READY=false, EVER=false;
         MediaProjection projection; ScreenCaptureFrames captureFrames; VirtualDisplay vd; int w,h,dpi;
         MultilingualOcrRecognizer ocrRecognizer;
         boolean previewInFlight;
@@ -450,9 +450,9 @@ public class MainActivity extends Activity {
                 captureFrames=new ScreenCaptureFrames(w,h,captureMain);
                 vd=current.createVirtualDisplay("jp-ocr",w,h,dpi,DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,captureFrames.surface(),new VirtualDisplay.Callback(){@Override public void onStopped(){if(projection==current){stopCapture(true);stopSelf();}}},captureMain);
                 if(vd==null)throw new IllegalStateException("屏幕捕获窗口创建失败");
-                READY=true;
+                READY=EVER=true;
                 NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
-                nm.cancel(44);nm.notify(42,notification("录屏 OCR 已开启","拖动停留 1000ms 取词；长按选择并保存识别语言"));
+                nm.cancel(44);nm.notify(42,notification("录屏 OCR 已开启","拖动停留 700ms 取词；长按选择并保存识别语言"));
                 sendBroadcast(new Intent(ACTION_READY).setPackage(getPackageName()));
             }catch(RuntimeException error){
                 stopCapture();stopSelf();
@@ -469,7 +469,7 @@ public class MainActivity extends Activity {
                 sendBroadcast(new Intent(ACTION_PREVIEW).setPackage(getPackageName()).putExtra("session",request.getLongExtra("session",-1)).putExtra("permission_required",true));
             }else{
                 OcrActivity.launch(this);
-                Toast.makeText(this,"录屏授权已被占用，请重新授权",Toast.LENGTH_LONG).show();
+                Toast.makeText(this,EVER?"录屏授权已被占用，请重新授权":"请先授予录屏权限",Toast.LENGTH_LONG).show();
             }
         }
         void resizeCapture(int width,int height){
@@ -519,7 +519,7 @@ public class MainActivity extends Activity {
             }
             if(previewSession!=session){previewSession=0;
                 if(previewFrame!=null){previewFrame.close();previewFrame=null;}}
-            if(!captureAlive()){requireProjection(operationRequest);return;}
+            if(!captureAlive()||captureFrames.missingFrame()){requireProjection(operationRequest);return;}
             final int rx=region?operationRequest.getIntExtra("x",0):0;
             final int ry=region?operationRequest.getIntExtra("y",0):0;
             final int rw=region?operationRequest.getIntExtra("w",w):w;
@@ -556,8 +556,8 @@ public class MainActivity extends Activity {
                         captureFailed(preview,region,session,operation,"屏幕画面已变化，请重新取词");return;
                     }
                     if(bitmap==null){
-                        if(retryable && ++attempts<25){captureMain.postDelayed(this,80);return;}
-                        if(error==null){finishPreviewOperation(operation);requireProjection(operationRequest);return;}
+                        if(retryable && ++attempts<(source.hasFrame?25:15)){captureMain.postDelayed(this,80);return;}
+                        if(error==null||!source.hasFrame){finishPreviewOperation(operation);requireProjection(operationRequest);return;}
                         captureFailed(preview,region,session,operation,retryable?"屏幕帧暂时不可用，请稍后重试":"截图失败："+error.getMessage());
                         return;
                     }

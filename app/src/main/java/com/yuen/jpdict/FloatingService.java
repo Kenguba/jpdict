@@ -145,6 +145,7 @@ public class FloatingService extends Service {
 
     private final BroadcastReceiver ocrReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
+            if (MainActivity.ScreenCaptureService.ACTION_READY.equals(intent.getAction())) { removeResultCard(); return; }
             if (MainActivity.ScreenCaptureService.ACTION_STOPPED.equals(intent.getAction())) {
                 if (intent.getBooleanExtra("revoked", false)) {
                     showResultCard("录屏授权已被占用", "已被其他录屏占用，点此重新授权");
@@ -184,7 +185,7 @@ public class FloatingService extends Service {
         startAsForeground();
 
         IntentFilter filter = new IntentFilter(MainActivity.ScreenCaptureService.ACTION_RESULT);
-        filter.addAction(MainActivity.OcrActivity.ACTION_FINISHED);
+        filter.addAction(MainActivity.ScreenCaptureService.ACTION_READY);
         filter.addAction(MainActivity.ScreenCaptureService.ACTION_STOPPED);
         ContextCompat.registerReceiver(this, ocrReceiver, filter,
                 ContextCompat.RECEIVER_NOT_EXPORTED);

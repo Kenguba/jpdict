@@ -34,7 +34,7 @@ final class OcrPickupController implements AutoCloseable {
     private final OcrPointerGeometry pointer = new OcrPointerGeometry();
     private final List<float[]> path = new ArrayList<>();
     private OcrPickupMode mode = OcrPickupMode.WORD;
-    private boolean singleEnglishWord, pendingAuthorization;
+    private boolean singleEnglishWord, pendingAuthorization, firstDragAuth;
     private long gestureGeneration;
     private Runnable stopTouch;
     private final List<MultilingualOcrRecognizer.Region> regions = new ArrayList<>();
@@ -66,7 +66,7 @@ final class OcrPickupController implements AutoCloseable {
                 return;
             }
             if (!armed || intent.getLongExtra("session", -1) != session) return;
-            if (intent.getBooleanExtra("permission_required", false)) { requestAuthorization(); return; }
+            if (intent.getBooleanExtra("permission_required", false)) { requestAuthorization(true); return; }
             if (intent.getBooleanExtra("queued", false) || intent.getBooleanExtra("processing", false)) {
                 main.removeCallbacks(timeout);main.postDelayed(timeout,OCR_TIMEOUT_MS);return;
             }
@@ -145,25 +145,17 @@ final class OcrPickupController implements AutoCloseable {
             boolean moved, held, ocrRequested;
             long generation;
             final OcrDwellGate dwell = new OcrDwellGate(24*density, 48*density, 15*density);
-            final Runnable activate = () -> {
+            // Single timer advances cumulative stillness on one monotonic clock;
+            // negative return means frozen/confirming so OCR never pre-fires mid-drag.
+            final Runnable dwellTick = () -> stepDwell(SystemClock.uptimeMillis());
+            private void stepDwell(long now) {
+                main.removeCallbacks(dwellTick);
                 if (pressed == null || !moved || held || closed || ocrRequested || generation != gestureGeneration) return;
-                ocrRequested = true;
-                startPickup(false);
-            };
-            // A perfectly still finger sends no MOVE events, yet the dwell
-            // clock, the annulus settle and the progress ring all advance on
-            // samples; tick cheaply and repaint only the marker window.
-            final Runnable dwellTick = new Runnable() {
-                @Override public void run() {
-                    if (pressed == null || !moved || held || closed || ocrRequested || generation != gestureGeneration) return;
-                    long now = SystemClock.uptimeMillis();
-                    long remaining = dwell.move(aimX, aimY, now);
-                    dwellProgress = dwell.progress();
-                    if (overlay != null) overlay.invalidateMarker();
-                    main.removeCallbacks(activate); main.postAtTime(activate, now+remaining);
-                    if (remaining > 0) main.postDelayed(this, 50);
-                }
-            };
+                long rem = dwell.move(aimX, aimY, now);
+                if (rem == 0) { setDwellProgress(0f); ocrRequested = true; startPickup(false); return; }
+                setDwellProgress(dwell.progress());
+                main.postDelayed(dwellTick, rem > 0 ? Math.min(33, rem) : 33);
+            }
             final Runnable hold = () -> {
                 if (pressed == null || moved || held || closed || generation != gestureGeneration) return;
                 held = true;
@@ -195,6 +187,9 @@ final class OcrPickupController implements AutoCloseable {
                     return;
                 }
                 if (Math.abs(dx) > slop || Math.abs(dy) > slop) {
+                    if (!moved && !firstDragAuth && !MainActivity.ScreenCaptureService.READY && !MainActivity.ScreenCaptureService.EVER) {
+                        firstDragAuth = true; requestAuthorization(false); return;
+                    }
                     moved = true; main.removeCallbacks(hold);
                 }
                 if (!moved) return;
@@ -205,25 +200,20 @@ final class OcrPickupController implements AutoCloseable {
                 boolean flipped = pointer.trackDrag(x, y, start.height(), screen.heightPixels, density);
                 int top = Math.round(pointer.clampBubbleTop(y, start.height(), screen.heightPixels, density));
                 updateAim(host.move(x, top)); lastX = x; lastY = y;
-                if (flipped) { sweep.clear(); path.clear(); selected = null; dwell.reset(); }
+                if (flipped) { sweep.clear(); path.clear(); selected = null; dwell.reset(); setDwellProgress(0f); }
                 showOverlay();
                 if (armed && waiting && regions.isEmpty()) recordPoint();
-                if (!ocrRequested) {
-                    long remaining = dwell.move(aimX, aimY, event.getEventTime());
-                    dwellProgress = dwell.progress();
-                    main.removeCallbacks(activate); main.postAtTime(activate, event.getEventTime()+remaining);
-                    main.removeCallbacks(dwellTick); main.postDelayed(dwellTick, 50);
-                }
+                if (!ocrRequested) stepDwell(SystemClock.uptimeMillis());
                 if (armed && (!waiting || !regions.isEmpty())) select();
             }
             final Runnable stop = () -> {
-                main.removeCallbacks(hold); main.removeCallbacks(activate); main.removeCallbacks(dwellTick); pressed = null;
+                main.removeCallbacks(hold); main.removeCallbacks(dwellTick); pressed = null;
             };
             @Override public boolean onTouch(View view, MotionEvent event) {
                 if (closed) return true;
                 switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
-                        cancel(); main.removeCallbacks(hold); main.removeCallbacks(activate); main.removeCallbacks(dwellTick);
+                        cancel(); main.removeCallbacks(hold); main.removeCallbacks(dwellTick);
                         mode = OcrPickupMode.WORD;
                         pointer.reset();
                         downX = event.getRawX(); downY = event.getRawY(); start = host.position();
@@ -235,11 +225,12 @@ final class OcrPickupController implements AutoCloseable {
                     case MotionEvent.ACTION_MOVE:
                         if (generation == gestureGeneration) drag(event); return true;
                     case MotionEvent.ACTION_UP:
-                        main.removeCallbacks(hold); main.removeCallbacks(activate); main.removeCallbacks(dwellTick);
+                        main.removeCallbacks(hold); main.removeCallbacks(dwellTick);
                         if (generation != gestureGeneration) { pressed = null; return true; }
                         drag(event);
-                        if (moved && !held && dwell.move(aimX, aimY, event.getEventTime()) == 0) activate.run();
-                        pressed = null; main.removeCallbacks(activate);
+                        if (generation != gestureGeneration) return true;
+                        if (moved && !held && !ocrRequested) stepDwell(SystemClock.uptimeMillis());
+                        pressed = null; main.removeCallbacks(dwellTick); dwell.reset(); setDwellProgress(0f);
                         dragging = false;
                         if (held) {
                             updateAim(start);
@@ -265,7 +256,7 @@ final class OcrPickupController implements AutoCloseable {
                         if (!armed) hideOverlay();
                         return true;
                     case MotionEvent.ACTION_CANCEL:
-                        main.removeCallbacks(hold); main.removeCallbacks(activate); main.removeCallbacks(dwellTick); pressed = null;
+                        main.removeCallbacks(hold); main.removeCallbacks(dwellTick); pressed = null;
                         if (moved) host.move(start.left, start.top);
                         cancel(); return true;
                     default: return true;
@@ -274,13 +265,14 @@ final class OcrPickupController implements AutoCloseable {
         };
     }
     private void startPickup(boolean immediatelyRelease) {
-        if (!MainActivity.ScreenCaptureService.READY) { requestAuthorization(); return; }
+        if (!MainActivity.ScreenCaptureService.READY) { requestAuthorization(true); return; }
         armed = waiting = true; released = immediatelyRelease;
         refining = false;
         final OcrLanguageSettings.Language language = OcrLanguageSettings.get(context).language();
         singleEnglishWord = mode == OcrPickupMode.ENGLISH || (mode == OcrPickupMode.WORD
                 && language == OcrLanguageSettings.Language.ENGLISH);
         captureVisible = false;
+        setDwellProgress(0f);
         sweep.clear(); regions.clear(); selected = null;
         path.clear();
         if (path.isEmpty()) recordPoint();
@@ -299,13 +291,12 @@ final class OcrPickupController implements AutoCloseable {
         if (dismissingJoystick != null) main.postDelayed(capture, 160); else capture.run();
         main.removeCallbacks(timeout); main.postDelayed(timeout, OCR_TIMEOUT_MS);
     }
-    private void requestAuthorization() {
+    private void requestAuthorization(boolean resume) {
         if (MainActivity.ScreenCaptureService.retiredPreviewTaskCount() >= 2) {
             fail(MainActivity.ScreenCaptureService.STALLED_ERROR); return;
         }
-        cancel(); pendingAuthorization = true;
-        context.startActivity(new Intent(context, MainActivity.OcrActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+        cancel(); pendingAuthorization = resume;
+        MainActivity.OcrActivity.launch(context);
     }
     private void hideJoystick() {
         if (closed && dismissingJoystick != null) {
@@ -420,9 +411,15 @@ final class OcrPickupController implements AutoCloseable {
         main.removeCallbacks(timeout); main.postDelayed(timeout, OCR_TIMEOUT_MS);
         if (overlay != null) overlay.invalidate();
     }
+    private void setDwellProgress(float value) {
+        if (dwellProgress == value) return;
+        dwellProgress = value;
+        if (overlay != null) overlay.invalidateMarker();
+    }
     private void fail(String error) { cancel(); Toast.makeText(context, error, Toast.LENGTH_LONG).show(); }
     void cancel() {
         if (stopTouch != null) { stopTouch.run(); stopTouch = null; }
+        setDwellProgress(0f);
         if (armed && MainActivity.ScreenCaptureService.READY) context.startService(new Intent(context, MainActivity.ScreenCaptureService.class)
                 .setAction(MainActivity.ScreenCaptureService.ACT_OCR_CANCEL).putExtra("session", session));
         sweep.clear(); selected = null;
@@ -444,8 +441,7 @@ final class OcrPickupController implements AutoCloseable {
                 canvas.drawCircle(cx, cy, 4*density, pointerPaint);
                 // Same translucent ink as the dot: opaque strokes would erase
                 // glyphs from the MediaProjection input near the aim point.
-                if (dwellProgress > 0f && dwellProgress < 1f) {
-                    ringPaint.setColor(selected == null ? 0x66168af2 : 0x6600a777);
+                if (!armed && dwellProgress > 0f && dwellProgress < 1f) {
                     ringRect.set(cx-8*density, cy-8*density, cx+8*density, cy+8*density);
                     canvas.drawArc(ringRect, -90, dwellProgress*360, false, ringPaint);
                 }
@@ -456,7 +452,7 @@ final class OcrPickupController implements AutoCloseable {
         private Picture frozen;
         SelectionView(Context c) {
             super(c);
-            ringPaint.setStyle(Paint.Style.STROKE); ringPaint.setStrokeWidth(1.5f*density);
+            ringPaint.setStyle(Paint.Style.STROKE); ringPaint.setStrokeWidth(1.5f*density); ringPaint.setColor(0x66168af2);
             pointerPaint.setStyle(Paint.Style.STROKE); pointerPaint.setStrokeWidth(density);
             pointerPaint.setColor(selected == null ? 0x66168af2 : 0x6600a777);
             // A child surface follows the bubble without a separate screen-position redraw.

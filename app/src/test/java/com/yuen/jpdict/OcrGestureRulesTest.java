@@ -8,61 +8,91 @@ public final class OcrGestureRulesTest {
     }
     public static void main(String[] args) {
         OcrDwellGate dwell = new OcrDwellGate(24, 48, 15);
-        check(dwell.move(100, 100, 1000) == 700, "A new area requires a full 700ms of banked stillness");
-        for (long t = 1050; t <= 1600; t += 50) dwell.move(100, 100, t);
+        check(dwell.move(100, 100, 1000) == -1, "First sample waits for sustained stillness");
+        check(dwell.move(100, 100, 1050) == -1 && dwell.progress() == 0f, "Brief stillness below SETTLE_MS does not bank");
+        check(dwell.move(100, 100, 1100) == 600, "Sustained stillness back-credits the confirmation stretch");
+        for (long t = 1150; t <= 1600; t += 50) dwell.move(100, 100, t);
         check(dwell.move(100, 100, 1650) == 50, "Unbroken stillness banks toward the trigger");
-        check(dwell.move(100, 100, 1700) == 0, "700ms of banked stillness permits OCR");
-        check(dwell.progress() == 1f, "A completed dwell reports full progress");
+        check(dwell.move(100, 100, 1700) == 0 && dwell.progress() == 1f, "700ms of banked stillness permits OCR");
         OcrDwellGate split = new OcrDwellGate(24, 48, 15);
-        check(split.move(0, 0, 0) == 700, "Split dwell starts empty");
-        for (long t = 50; t <= 250; t += 50) split.move(0, 0, t);
-        check(split.move(0, 0, 300) == 400, "The first still stretch banks 300ms");
-        check(split.move(15, 0, 350) == 400, "Moving inside the outer radius freezes the bank instead of clearing it");
-        check(split.move(15, 0, 400) == 400, "The bank stays frozen while the pointer is still travelling");
-        check(split.move(15, 0, 450) == 350, "Stopping again resumes banking where it left off");
-        for (long t = 500; t <= 750; t += 50) split.move(15, 0, t);
-        check(split.move(15, 0, 800) == 0, "Stillness split by a micro-adjustment still reaches 700ms in total");
+        check(split.move(0, 0, 0) == -1, "Split dwell starts unconfirmed");
+        for (long t = 50; t <= 350; t += 50) split.move(0, 0, t);
+        check(split.move(0, 0, 400) == 300, "The first still stretch banks 400ms");
+        check(split.move(15, 0, 450) == -1 && split.progress() == 400f / 700f, "Moving inside inner radius freezes bank and returns -1");
+        long splitHit = -1;
+        for (long t = 500; t <= 1200; t += 50) if (split.move(15, 0, t) == 0) { splitHit = t; break; }
+        check(splitHit == 900, "Stopping after micro-adjustment resumes the 400ms bank to reach 700ms");
         OcrDwellGate travel = new OcrDwellGate(24, 48, 15);
-        travel.move(0, 0, 0);
-        for (long t = 50; t <= 150; t += 50) travel.move(0, 0, t);
-        check(travel.move(0, 0, 200) == 500, "Travel scenario banks 200ms first");
-        check(travel.move(100, 0, 250) == 700, "Travel beyond the outer radius clears the bank and re-anchors");
-        for (long t = 300; t <= 900; t += 50) travel.move(100, 0, t);
-        check(travel.move(100, 0, 950) == 50 && travel.move(100, 0, 1000) == 0,
-                "A replacement area permits capture at exactly 700ms of new stillness");
+        for (long t = 0; t <= 200; t += 50) travel.move(0, 0, t);
+        check(travel.progress() == 200f / 700f, "Travel scenario banks 200ms first");
+        check(travel.move(100, 0, 250) == -1 && travel.progress() == 0f, "Travel beyond outer radius clears bank and re-anchors");
+        for (long t = 300; t <= 850; t += 50) travel.move(100, 0, t);
+        check(travel.move(100, 0, 900) == 50 && travel.move(100, 0, 950) == 0,
+                "A replacement area permits capture at exact 700ms (no stale velocity samples)");
         OcrDwellGate flick = new OcrDwellGate(24, 48, 15);
-        flick.move(0, 0, 0);
-        for (long t = 50; t <= 150; t += 50) flick.move(0, 0, t);
-        check(flick.move(0, 0, 200) == 500, "Flick scenario banks 200ms first");
-        check(flick.move(40, 0, 250) == 700, "A fast flick out of the inner radius clears the bank even inside the outer radius");
-        OcrDwellGate settle = new OcrDwellGate(24, 48, 15);
-        check(settle.move(0, 0, 0) == 700, "Settle scenario starts empty");
-        check(settle.move(10, 0, 100) == 700 && settle.move(20, 0, 200) == 700 && settle.move(30, 0, 300) == 700,
-                "Slow travel into the annulus banks nothing yet");
-        check(settle.move(30, 0, 350) == 700, "Stopping in the annulus settles the anchor before banking");
-        check(settle.move(30, 0, 400) == 650, "After settling, stillness banks from the new anchor");
-        for (long t = 450; t <= 950; t += 50) settle.move(30, 0, t);
-        check(settle.move(30, 0, 1000) == 50 && settle.move(30, 0, 1050) == 0,
-                "A stop anywhere inside the outer radius eventually dwells");
-        OcrDwellGate tremor = new OcrDwellGate(24, 48, 15);
-        tremor.move(100, 100, 1000);
-        long tremorMid = -1, tremorEnd = -1;
-        for (long t = 1050; t <= 3000; t += 50) {
-            boolean odd = (t / 50) % 2 == 1;
-            long remaining = tremor.move(odd ? 102 : 100, odd ? 101 : 100, t);
-            if (t == 1500) tremorMid = remaining;
-            tremorEnd = remaining;
+        for (long t = 0; t <= 200; t += 50) flick.move(0, 0, t);
+        check(flick.move(40, 0, 250) == -1 && flick.progress() == 0f, "A fast flick out of inner clears bank even inside outer");
+        OcrDwellGate gapMove = new OcrDwellGate(24, 48, 15);
+        gapMove.move(0, 0, 0);
+        check(gapMove.move(22, 0, 110) == -1 && gapMove.progress() == 0f, "Long-gap movement cannot masquerade as zero speed");
+        OcrDwellGate gapFlick = new OcrDwellGate(24, 48, 15);
+        for (long t = 0; t <= 600; t += 50) gapFlick.move(0, 0, t);
+        check(gapFlick.move(40, 0, 720) == -1 && gapFlick.progress() == 0f, "Long-gap flick still clears banked stillness");
+        OcrDwellGate clock = new OcrDwellGate(24, 48, 15);
+        clock.move(0, 0, 1000); clock.move(0, 0, 1050); clock.move(0, 0, 1030);
+        check(clock.move(0, 0, 1100) == 600, "Out-of-order timestamp never double-counts stillness");
+        OcrDwellGate pause = new OcrDwellGate(24, 48, 15);
+        pause.move(0, 0, 0); pause.move(0, 0, 40); pause.move(0, 0, 70);
+        check(pause.move(20, 0, 100) == -1 && pause.progress() == 0f, "Sub-SETTLE_MS pause before moving is discarded");
+        OcrDwellGate anr = new OcrDwellGate(24, 48, 15);
+        anr.move(0, 0, 0);
+        check(anr.move(0, 0, 500) == 550, "Single stalled gap while still is capped at MAX_DT_MS (150ms)");
+        OcrDwellGate ulp = new OcrDwellGate(24, 48, 15);
+        ulp.move(100, 237, 0); ulp.move(125, 260, 200);
+        boolean ulpDone = false;
+        for (long t = 250; t <= 1500; t += 50) if (ulp.move(125, 260, t) == 0) { ulpDone = true; break; }
+        check(ulpDone, "Diagonal annulus stop avoids IEEE-754 float32 ULP permanent hang");
+        OcrDwellGate creep = new OcrDwellGate(24, 48, 15);
+        for (long t = 0; t <= 500; t += 50) creep.move(0, 0, t);
+        float cx = 0; long ct = 500;
+        for (int s = 0; s < 4; s++) {
+            for (int k = 0; k < 7; k++) { ct += 50; cx += 4; creep.move(cx, 0, ct); }
+            for (int k = 0; k < 4; k++) { ct += 50; creep.move(cx, 0, ct); }
         }
-        check(tremorMid > 0 && tremorMid < 700, "Hand tremor inside the inner radius banks dwell instead of resetting it");
-        check(tremorEnd == 0, "Sustained tremor-stillness still completes the dwell");
+        check(creep.progress() < 0.3f, "Slow stepped creep across annulus cannot drag old bank across screen");
+        OcrDwellGate freezeNearEnd = new OcrDwellGate(24, 48, 15);
+        for (long t = 0; t <= 650; t += 50) freezeNearEnd.move(0, 0, t);
+        check(freezeNearEnd.move(0, 0, 680) == 20, "680ms leaves 20ms remaining");
+        check(freezeNearEnd.move(10, 0, 700) == -1, "Micro-moving with 20ms left freezes instead of returning pre-armable delay");
+        OcrDwellGate settle = new OcrDwellGate(24, 48, 15);
+        check(settle.move(0, 0, 0) == -1, "Settle scenario starts unconfirmed");
+        check(settle.move(10, 0, 100) == -1 && settle.move(20, 0, 200) == -1 && settle.move(30, 0, 300) == -1,
+                "Slow travel into annulus banks nothing yet");
+        long settleHit = -1;
+        for (long t = 350; t <= 1500; t += 50) if (settle.move(30, 0, t) == 0) { settleHit = t; break; }
+        check(settleHit == 1100, "Stopping anywhere inside outer radius re-anchors and dwells");
+        OcrDwellGate tremor100 = new OcrDwellGate(24, 48, 15);
+        OcrDwellGate tremor150 = new OcrDwellGate(24, 48, 15);
+        tremor100.move(100, 100, 1000); tremor150.move(100, 100, 1000);
+        boolean t100Done = false, t150Done = false;
+        for (long t = 1050; t <= 2500; t += 50) {
+            boolean odd = ((t - 1000) / 50) % 2 == 1;
+            if (tremor100.move(odd ? 102 : 100, odd ? 101 : 100, t) == 0) t100Done = true;
+            boolean tri = ((t - 1000) / 50) % 3 == 1;
+            if (tremor150.move(tri ? 102 : 100, tri ? 101 : 100, t) == 0) t150Done = true;
+        }
+        check(t100Done && t150Done, "Both 100ms- and 150ms-period inner hand tremor complete dwell");
+        OcrDwellGate hiHz = new OcrDwellGate(24, 48, 15);
+        boolean hiHit = false;
+        for (int i = 0; i <= 240; i++) if (hiHz.move(100, 100, Math.round(i * 1000.0 / 240.0)) == 0) { hiHit = true; break; }
+        check(hiHit, "240Hz sampling preserves full velocity window without truncation");
         OcrDwellGate half = new OcrDwellGate(24, 48, 15);
-        half.move(0, 0, 0);
-        for (long t = 50; t <= 350; t += 50) half.move(0, 0, t);
-        check(half.progress() == .5f, "Progress reports the banked fraction for the ring");
+        for (long t = 0; t <= 350; t += 50) half.move(0, 0, t);
+        check(half.progress() == .5f, "Progress reports banked fraction for the ring");
         half.reset();
-        check(half.progress() == 0f && half.move(0, 0, 900) == 700, "New gestures cannot inherit previous dwell");
+        check(half.progress() == 0f && half.move(0, 0, 900) == -1, "New gestures cannot inherit previous dwell");
         OcrDwellGate denseDwell = new OcrDwellGate(72, 144, 45);
-        check(denseDwell.move(0, 0, 0) == 700 && denseDwell.move(0, 0, 50) == 650,
+        check(denseDwell.move(0, 0, 0) == -1 && denseDwell.move(0, 0, 100) == 600,
                 "High-density parameters bank with the same 700ms target");
         OcrPointerGeometry pointer = new OcrPointerGeometry();
         check(pointer.horizontalAim(122,1000,1)==122,
