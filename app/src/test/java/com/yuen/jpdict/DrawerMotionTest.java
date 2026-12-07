@@ -54,7 +54,7 @@ public final class DrawerMotionTest {
                     near(real.pageX / 2, miniature.pageX, .0001f, "Preview has the same displacement");
                     near(real.menuX / 2, miniature.menuX, .0001f, "Preview has the same menu displacement");
                     near(real.pageScale, miniature.pageScale, 0, "Preview depth matches");
-                    check(mode == DrawerStyleSettings.Mode.OVERLAY || real.shade == 0, "Only Overlay dims");
+                    near(real.shade, .56f * real.fraction, .0001f, "Every mode dims toward the same shade");
                     if (mode == DrawerStyleSettings.Mode.OVERLAY) near(real.pageX, 0, 0, "Overlay home stays horizontally fixed");
                     else near(real.pageX, width * progress, .0001f, "Page travel follows physical drawer width and opening progress");
                 }

@@ -44,7 +44,7 @@ final class DrawerMotionController {
             pageScale = 1 - fraction * (mode == DrawerStyleSettings.Mode.OVERLAY ? .22f
                     : mode == DrawerStyleSettings.Mode.PUSH ? .22f : 0);
             menuX = -width * (1 - progress); menuY = 0; menuScale = 1;
-            shade = mode == DrawerStyleSettings.Mode.OVERLAY ? .56f * fraction : 0;
+            shade = .56f * fraction;
             if (mode == DrawerStyleSettings.Mode.PUSH) {
                 menuX = -12 * density * (1 - fraction);
                 menuY = 10 * density * (1 - fraction);

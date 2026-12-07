@@ -178,7 +178,7 @@ final class DrawerPreviewView extends View {
         canvas.drawColor(AppTheme.color(AppTheme.STAGE));
         if (mode == DrawerStyleSettings.Mode.PUSH) drawMenu(canvas);
         drawPage(canvas);
-        if (mode == DrawerStyleSettings.Mode.OVERLAY && geometry.shade > 0) {
+        if (geometry.shade > 0) {
             paint.setColor(((int) (255 * geometry.shade) << 24) | 0x020813);
             canvas.drawRect(0, 0, phone.width(), phone.height(), paint);
         }
