@@ -41,7 +41,7 @@ final class OcrPickupController implements AutoCloseable {
     private MultilingualOcrRecognizer.Region selected;
     private long session;
     private boolean armed, waiting, released, closed, dragging, captureVisible, refining;
-    private float aimX, aimY;
+    private float aimX, aimY, dwellProgress;
     private final Rect aimBubble = new Rect();
     private final Runnable timeout = () -> fail("OCR 处理超时，请缩小选区或稍后重试");
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
@@ -144,11 +144,25 @@ final class OcrPickupController implements AutoCloseable {
             View pressed;
             boolean moved, held, ocrRequested;
             long generation;
-            final OcrDwellGate dwell = new OcrDwellGate(Math.max(slop, 12*density));
+            final OcrDwellGate dwell = new OcrDwellGate(24*density, 48*density, 15*density);
             final Runnable activate = () -> {
                 if (pressed == null || !moved || held || closed || ocrRequested || generation != gestureGeneration) return;
                 ocrRequested = true;
                 startPickup(false);
+            };
+            // A perfectly still finger sends no MOVE events, yet the dwell
+            // clock, the annulus settle and the progress ring all advance on
+            // samples; tick cheaply and repaint only the marker window.
+            final Runnable dwellTick = new Runnable() {
+                @Override public void run() {
+                    if (pressed == null || !moved || held || closed || ocrRequested || generation != gestureGeneration) return;
+                    long now = SystemClock.uptimeMillis();
+                    long remaining = dwell.move(aimX, aimY, now);
+                    dwellProgress = dwell.progress();
+                    if (overlay != null) overlay.invalidateMarker();
+                    main.removeCallbacks(activate); main.postAtTime(activate, now+remaining);
+                    if (remaining > 0) main.postDelayed(this, 50);
+                }
             };
             final Runnable hold = () -> {
                 if (pressed == null || moved || held || closed || generation != gestureGeneration) return;
@@ -196,30 +210,32 @@ final class OcrPickupController implements AutoCloseable {
                 if (armed && waiting && regions.isEmpty()) recordPoint();
                 if (!ocrRequested) {
                     long remaining = dwell.move(aimX, aimY, event.getEventTime());
+                    dwellProgress = dwell.progress();
                     main.removeCallbacks(activate); main.postAtTime(activate, event.getEventTime()+remaining);
+                    main.removeCallbacks(dwellTick); main.postDelayed(dwellTick, 50);
                 }
                 if (armed && (!waiting || !regions.isEmpty())) select();
             }
             final Runnable stop = () -> {
-                main.removeCallbacks(hold); main.removeCallbacks(activate); pressed = null;
+                main.removeCallbacks(hold); main.removeCallbacks(activate); main.removeCallbacks(dwellTick); pressed = null;
             };
             @Override public boolean onTouch(View view, MotionEvent event) {
                 if (closed) return true;
                 switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
-                        cancel(); main.removeCallbacks(hold); main.removeCallbacks(activate);
+                        cancel(); main.removeCallbacks(hold); main.removeCallbacks(activate); main.removeCallbacks(dwellTick);
                         mode = OcrPickupMode.WORD;
                         pointer.reset();
                         downX = event.getRawX(); downY = event.getRawY(); start = host.position();
                         stopTouch = stop;
                         updateAim(start); lastX = start.left; lastY = start.top; direction = -1;
-                        moved = held = ocrRequested = false; pressed = view; dwell.reset();
+                        moved = held = ocrRequested = false; pressed = view; dwell.reset(); dwellProgress = 0;
                         generation = gestureGeneration;
                         main.postDelayed(hold, 700); return true;
                     case MotionEvent.ACTION_MOVE:
                         if (generation == gestureGeneration) drag(event); return true;
                     case MotionEvent.ACTION_UP:
-                        main.removeCallbacks(hold); main.removeCallbacks(activate);
+                        main.removeCallbacks(hold); main.removeCallbacks(activate); main.removeCallbacks(dwellTick);
                         if (generation != gestureGeneration) { pressed = null; return true; }
                         drag(event);
                         if (moved && !held && dwell.move(aimX, aimY, event.getEventTime()) == 0) activate.run();
@@ -249,7 +265,7 @@ final class OcrPickupController implements AutoCloseable {
                         if (!armed) hideOverlay();
                         return true;
                     case MotionEvent.ACTION_CANCEL:
-                        main.removeCallbacks(hold); main.removeCallbacks(activate); pressed = null;
+                        main.removeCallbacks(hold); main.removeCallbacks(activate); main.removeCallbacks(dwellTick); pressed = null;
                         if (moved) host.move(start.left, start.top);
                         cancel(); return true;
                     default: return true;
@@ -420,9 +436,19 @@ final class OcrPickupController implements AutoCloseable {
     private final class SelectionView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint pointerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF ringRect = new RectF();
         private final View marker = new View(context) {
             @Override protected void onDraw(Canvas canvas) {
-                canvas.drawCircle(getWidth()/2f, getHeight()/2f, 4*density, pointerPaint);
+                float cx = getWidth()/2f, cy = getHeight()/2f;
+                canvas.drawCircle(cx, cy, 4*density, pointerPaint);
+                // Same translucent ink as the dot: opaque strokes would erase
+                // glyphs from the MediaProjection input near the aim point.
+                if (dwellProgress > 0f && dwellProgress < 1f) {
+                    ringPaint.setColor(selected == null ? 0x66168af2 : 0x6600a777);
+                    ringRect.set(cx-8*density, cy-8*density, cx+8*density, cy+8*density);
+                    canvas.drawArc(ringRect, -90, dwellProgress*360, false, ringPaint);
+                }
             }
         };
         private final WindowManager.LayoutParams markerParams = overlayParams();
@@ -430,6 +456,7 @@ final class OcrPickupController implements AutoCloseable {
         private Picture frozen;
         SelectionView(Context c) {
             super(c);
+            ringPaint.setStyle(Paint.Style.STROKE); ringPaint.setStrokeWidth(1.5f*density);
             pointerPaint.setStyle(Paint.Style.STROKE); pointerPaint.setStrokeWidth(density);
             pointerPaint.setColor(selected == null ? 0x66168af2 : 0x6600a777);
             // A child surface follows the bubble without a separate screen-position redraw.
@@ -438,6 +465,7 @@ final class OcrPickupController implements AutoCloseable {
             markerParams.gravity = Gravity.TOP | Gravity.LEFT;
             animate().setUpdateListener(animation -> marker.setAlpha(getAlpha()));
         }
+        void invalidateMarker() { marker.invalidate(); }
         void attachPointer() {
             IBinder token = host.anchor().getWindowToken();
             if (markerParams.token != token && marker.getParent() != null) wm.removeViewImmediate(marker);
