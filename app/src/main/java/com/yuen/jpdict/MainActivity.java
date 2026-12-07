@@ -374,6 +374,7 @@ public class MainActivity extends Activity {
         public static final String ACT_OCR_REGION="ocr_region";
         public static final String ACT_OCR_PREVIEW="ocr_preview";
         public static final String ACT_OCR_REFINE="ocr_refine", ACT_OCR_CANCEL="ocr_cancel";
+        public static final String ACT_OCR_TAP="ocr_tap";
         public static final String ACTION_PREVIEW="com.yuen.jpdict.OCR_PREVIEW";
         public static final String ACTION_PREVIEW_FRAME="com.yuen.jpdict.OCR_PREVIEW_FRAME";
         public static final String ACTION_RESULT="com.yuen.jpdict.OCR_RESULT";
@@ -413,6 +414,10 @@ public class MainActivity extends Activity {
             if(ACT_OCR_PREVIEW.equals(a)){ captureOnce(in); return START_STICKY; }
             if(ACT_OCR_REFINE.equals(a)){
                 if(captureAlive())refinePreview(in);else requireProjection(in);
+                return START_NOT_STICKY;
+            }
+            if(ACT_OCR_TAP.equals(a)){
+                if(captureAlive())captureBand(in);else requireProjection(in);
                 return START_NOT_STICKY;
             }
             if(ACT_OCR_CANCEL.equals(a)){
@@ -465,7 +470,7 @@ public class MainActivity extends Activity {
         void requireProjection(Intent request){
             if(pendingPreview!=null)request=pendingPreview;
             READY=false;stopCapture();
-            if(request!=null && (ACT_OCR_PREVIEW.equals(request.getAction()) || ACT_OCR_REFINE.equals(request.getAction()))){
+            if(request!=null && (ACT_OCR_PREVIEW.equals(request.getAction()) || ACT_OCR_REFINE.equals(request.getAction()) || ACT_OCR_TAP.equals(request.getAction()))){
                 sendBroadcast(new Intent(ACTION_PREVIEW).setPackage(getPackageName()).putExtra("session",request.getLongExtra("session",-1)).putExtra("permission_required",true));
             }else{
                 OcrActivity.launch(this);
@@ -510,7 +515,10 @@ public class MainActivity extends Activity {
                 return;
             }
             if(previewInFlight || pendingPreview!=null){
+                Intent displaced=pendingPreview;
                 pendingPreview=operationRequest;
+                if(displaced!=null && ACT_OCR_TAP.equals(displaced.getAction()))
+                    reportOcrFailure(displaced,"取词会话已失效，请重新拖动");
                 if(preview)sendPreviewStatus(session,"queued");
                 if(!preview || session!=previewSession){previewSession=0;
                     if(previewFrame!=null){previewFrame.close();previewFrame=null;}}
@@ -571,6 +579,74 @@ public class MainActivity extends Activity {
                 }
             },preview?100:280);
         }
+        /** Dwell-tap fast path: capture only the aim band and refine it in one
+         * pass, skipping the full-screen preview. Serialized with preview
+         * operations through the same in-flight gate and pending slot. */
+        void captureBand(Intent request){
+            final Intent operationRequest=new Intent(request);
+            final long session=operationRequest.getLongExtra("session",0);
+            final Rect target=operationRequest.getParcelableExtra("target");
+            if(retiredPreviewTaskCount()>=2){reportOcrFailure(operationRequest,STALLED_ERROR);return;}
+            if(previewInFlight || pendingPreview!=null){
+                Intent displaced=pendingPreview;
+                pendingPreview=operationRequest;
+                if(displaced!=null && ACT_OCR_TAP.equals(displaced.getAction()))
+                    reportOcrFailure(displaced,"取词会话已失效，请重新拖动");
+                return;
+            }
+            previewSession=session;
+            if(target==null || target.isEmpty()){sendRefined(session,null,"取词区域无效",null);return;}
+            if(!captureAlive() || captureFrames.missingFrame()){requireProjection(operationRequest);return;}
+            previewMode=OcrPickupMode.fromValue(operationRequest.getStringExtra("pickup_mode"));
+            previewLanguage=previewMode==OcrPickupMode.ENGLISH?OcrLanguageSettings.Language.ENGLISH
+                    :previewMode==OcrPickupMode.JAPANESE?OcrLanguageSettings.Language.JAPANESE
+                    :previewMode==OcrPickupMode.CHINESE?OcrLanguageSettings.Language.CHINESE
+                    :previewMode==OcrPickupMode.SENTENCE?OcrLanguageSettings.Language.MIXED
+                    :operationRequest.hasExtra("language")?OcrLanguageSettings.Language.fromStored(operationRequest.getStringExtra("language")):OcrLanguageSettings.get(this).language();
+            activeRequest=operationRequest;
+            beginPreviewOperation(session);
+            final ScreenCaptureFrames source=captureFrames;
+            captureMain.postDelayed(new Runnable(){
+                int attempts;
+                @Override public void run(){
+                    if(session!=previewSession || activeRequest==null){finishPreviewOperation(session);return;}
+                    if(!captureAlive()){finishPreviewOperation(session);requireProjection(operationRequest);return;}
+                    try{source.copyLatest(new Rect(target),(bitmap,error,retryable)->{
+                        if(session!=previewSession){if(bitmap!=null)bitmap.recycle();finishPreviewOperation(session);return;}
+                        if(source!=captureFrames){
+                            if(bitmap!=null)bitmap.recycle();
+                            sendRefined(session,null,"屏幕画面已变化，请重新取词",null);return;
+                        }
+                        if(bitmap==null){
+                            if(retryable && ++attempts<15){captureMain.postDelayed(this,80);return;}
+                            if(error==null || !source.hasFrame){finishPreviewOperation(session);requireProjection(operationRequest);return;}
+                            sendRefined(session,null,"截图失败："+error.getMessage(),null);return;
+                        }
+                        if(ocrRecognizer==null){bitmap.recycle();sendRefined(session,null,"OCR 识别器尚未就绪",null);return;}
+                        modelOperation=session;
+                        final OcrPickupMode requestMode=previewMode;
+                        final OcrLanguageSettings.Language requestLanguage=previewLanguage;
+                        ocrRecognizer.recognizeSelection(bitmap,new Rect(0,0,bitmap.getWidth(),bitmap.getHeight()),null,
+                                operationRequest.getFloatExtra("aim_x",0)-target.left,
+                                operationRequest.getFloatExtra("aim_y",0)-target.top,
+                                operationRequest.getFloatExtra("tolerance",0),requestLanguage,
+                                requestMode==OcrPickupMode.SENTENCE,new MultilingualOcrRecognizer.SelectionCallback(){
+                                    public void onSuccess(String text,String phrase){
+                                        try{
+                                            String cleaned=requestLanguage==OcrLanguageSettings.Language.ENGLISH?OcrPickupMode.ENGLISH.clean(text):requestMode.clean(text);
+                                            sendRefined(session,cleaned,cleaned.isEmpty()?"准星附近没有文字，请重新对准":null,phrase);
+                                        }finally{bitmap.recycle();}
+                                    }
+                                    public void onFailure(Exception failure){
+                                        try{sendRefined(session,null,failure.getMessage(),null);}finally{bitmap.recycle();}
+                                    }
+                                });
+                    });}catch(RuntimeException error){
+                        sendRefined(session,null,"截图失败："+error.getMessage(),null);
+                    }
+                }
+            },100);
+        }
         void captureFailed(boolean preview,boolean region,long session,long operation,String error){
             if(preview)sendPreview(session,null,error);
             else{if(region)sendOcrResult(null,error);else Toast.makeText(this,error,Toast.LENGTH_LONG).show();
@@ -578,17 +654,18 @@ public class MainActivity extends Activity {
         }
         void reportOcrFailure(Intent request,String error){
             String action=request==null?ACT_OCR:request.getAction();
-            if(ACT_OCR_PREVIEW.equals(action)||ACT_OCR_REFINE.equals(action)){
+            if(ACT_OCR_PREVIEW.equals(action)||ACT_OCR_REFINE.equals(action)||ACT_OCR_TAP.equals(action)){
                 Intent out=new Intent(ACTION_PREVIEW).setPackage(getPackageName())
                         .putExtra("session",request.getLongExtra("session",-1));
-                if(ACT_OCR_REFINE.equals(action))out.putExtra("refined",true);
+                if(ACT_OCR_REFINE.equals(action)||ACT_OCR_TAP.equals(action))out.putExtra("refined",true);
                 sendBroadcast(out.putExtra("error",error));
             }else if(ACT_OCR_REGION.equals(action))sendOcrResult(null,error);
             else Toast.makeText(this,error,Toast.LENGTH_LONG).show();
         }
         void runPendingPreview(){
             if(previewInFlight || pendingPreview==null)return;
-            Intent next=pendingPreview;pendingPreview=null;captureOnce(next);
+            Intent next=pendingPreview;pendingPreview=null;
+            if(ACT_OCR_TAP.equals(next.getAction()))captureBand(next);else captureOnce(next);
         }
         void finishPreviewOperation(long session){
             retiredPreviewOperations.remove(session);
@@ -708,19 +785,21 @@ public class MainActivity extends Activity {
             }
             final OcrPickupMode requestMode=previewMode;
             final OcrLanguageSettings.Language requestLanguage=previewLanguage;
-            ocrRecognizer.recognizeSelection(bitmap,target,seed,request.getFloatExtra("aim_x",0),request.getFloatExtra("aim_y",0),request.getFloatExtra("tolerance",0),requestLanguage,requestMode==OcrPickupMode.SENTENCE,new MultilingualOcrRecognizer.Callback(){
-                public void onSuccess(String text){try{
+            ocrRecognizer.recognizeSelection(bitmap,target,seed,request.getFloatExtra("aim_x",0),request.getFloatExtra("aim_y",0),request.getFloatExtra("tolerance",0),requestLanguage,requestMode==OcrPickupMode.SENTENCE,new MultilingualOcrRecognizer.SelectionCallback(){
+                public void onSuccess(String text,String phrase){try{
                     String cleaned=requestLanguage==OcrLanguageSettings.Language.ENGLISH?OcrPickupMode.ENGLISH.clean(text):requestMode.clean(text);
-                    sendRefined(session,cleaned,cleaned.isEmpty()?"准星附近没有拉丁字母单词，请重新对准":null);
+                    sendRefined(session,cleaned,cleaned.isEmpty()?"准星附近没有拉丁字母单词，请重新对准":null,phrase);
                 }finally{frame.close();frame.release();}}
                 public void onFailure(Exception error){try{sendRefined(session,null,error.getMessage());}finally{frame.close();frame.release();}}
             });
         }
-        void sendRefined(long session,String text,String error){
+        void sendRefined(long session,String text,String error){ sendRefined(session,text,error,null); }
+        void sendRefined(long session,String text,String error,String phrase){
             finishPreviewOperation(session);
             if(session!=previewSession)return;
             Intent out=new Intent(ACTION_PREVIEW).setPackage(getPackageName()).putExtra("session",session).putExtra("refined",true);
             if(text!=null)out.putExtra("text",text);if(error!=null)out.putExtra("error",error);
+            if(phrase!=null)out.putExtra("phrase",phrase);
             sendBroadcast(out);
         }
         void sendPreview(long session,java.util.List<MultilingualOcrRecognizer.Region> regions,String error){

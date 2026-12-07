@@ -15,20 +15,24 @@ final class OcrDwellGate {
     private final float innerSq, outerSq, still, flick;
     private float ax, ay, px, py, cx, cy;
     private long pt, ct, lastNow, stillMs, banked;
+    private long delayMs = DELAY_MS;
     private boolean started;
 
     OcrDwellGate(float innerRadius, float outerRadius, float stillSpeedPerSecond) {
         innerSq = innerRadius * innerRadius; outerSq = outerRadius * outerRadius;
         still = stillSpeedPerSecond; flick = stillSpeedPerSecond * 12f;
     }
-    void reset() { started = false; banked = stillMs = 0; }
-    float progress() { return started ? Math.min(1f, banked / (float) DELAY_MS) : 0f; }
+    void reset() { started = false; banked = stillMs = 0; delayMs = DELAY_MS; }
+    /** One gesture may shorten its target (e.g. no live frame: ask for
+     * authorization early instead of banking the full recognition dwell). */
+    void shortenTo(long ms) { if (ms < delayMs) delayMs = ms; }
+    float progress() { return started ? Math.min(1f, banked / (float) delayMs) : 0f; }
     long move(float x, float y, long now) {
         if (!started) { started = true; banked = 0; reanchor(x, y, now); lastNow = now; return -1; }
         if (now < lastNow) now = lastNow;
         long dt = now - lastNow; lastNow = now;
         long span = now - pt;
-        if (span <= 0) return stillMs < SETTLE_MS ? -1 : Math.max(0, DELAY_MS - banked);
+        if (span <= 0) return stillMs < SETTLE_MS ? -1 : Math.max(0, delayMs - banked);
         float speed = (float) (Math.hypot(x - px, y - py) * 1000.0 / span);
         if (dt > BUCKET_MS) speed = Math.max(speed, (float) (Math.hypot(x - cx, y - cy) * 1000.0 / dt));
         if (now - ct >= BUCKET_MS) { px = cx; py = cy; pt = ct; cx = x; cy = y; ct = now; }
@@ -40,7 +44,7 @@ final class OcrDwellGate {
         if (stillMs < SETTLE_MS) return -1;
         if (distSq > innerSq) { banked = 0; ax = x; ay = y; }
         banked += prev < SETTLE_MS ? stillMs : step;
-        return Math.max(0, DELAY_MS - banked);
+        return Math.max(0, delayMs - banked);
     }
     private void reanchor(float x, float y, long now) {
         ax = px = cx = x; ay = py = cy = y; pt = ct = now; stillMs = 0;

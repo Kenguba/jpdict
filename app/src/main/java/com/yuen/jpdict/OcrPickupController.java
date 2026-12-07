@@ -40,6 +40,10 @@ final class OcrPickupController implements AutoCloseable {
     private final List<MultilingualOcrRecognizer.Region> regions = new ArrayList<>();
     private MultilingualOcrRecognizer.Region selected;
     private long session;
+    private long tapSession;
+    private Rect tapBand;
+    private String tapText, tapError, tapPhrase;
+    private boolean tapWait, tapAuth, tapPath;
     private boolean armed, waiting, released, closed, dragging, captureVisible, refining;
     private float aimX, aimY, dwellProgress;
     private final Rect aimBubble = new Rect();
@@ -65,7 +69,24 @@ final class OcrPickupController implements AutoCloseable {
                     fail("屏幕共享已结束，请重新取词并授权");
                 return;
             }
-            if (!armed || intent.getLongExtra("session", -1) != session) return;
+            long inSession = intent.getLongExtra("session", -1);
+            if (tapSession != 0 && inSession == tapSession
+                    && (intent.getBooleanExtra("permission_required", false) || intent.getBooleanExtra("refined", false))) {
+                // Speculative band result for the current stillness episode.
+                if (intent.getBooleanExtra("permission_required", false)) {
+                    boolean committed = tapWait || (armed && tapPath);
+                    dropTap();
+                    if (committed) requestAuthorization(true); else tapAuth = true;
+                    return;
+                }
+                tapText = intent.getStringExtra("text");
+                tapError = intent.getStringExtra("error");
+                tapPhrase = intent.getStringExtra("phrase");
+                if (tapWait) { tapWait = false; consumeTap(); }
+                else if (armed && tapPath) waiting = false;
+                return;
+            }
+            if (!armed || inSession != session) return;
             if (intent.getBooleanExtra("permission_required", false)) { requestAuthorization(true); return; }
             if (intent.getBooleanExtra("queued", false) || intent.getBooleanExtra("processing", false)) {
                 main.removeCallbacks(timeout);main.postDelayed(timeout,OCR_TIMEOUT_MS);return;
@@ -83,7 +104,7 @@ final class OcrPickupController implements AutoCloseable {
                 String error = intent.getStringExtra("error");
                 if (error == null && (text == null || text.trim().isEmpty()) && selected != null) text = selected.text;
                 armed = false; cancel();
-                if (error == null && text != null && !text.trim().isEmpty()) host.lookup(text);
+                if (error == null && text != null && !text.trim().isEmpty()) lookupFinal(text, intent.getStringExtra("phrase"));
                 else if (error != null) Toast.makeText(context, error, Toast.LENGTH_LONG).show();
                 else Toast.makeText(context, "准星附近没有文字，请对准文字重试", Toast.LENGTH_SHORT).show();
                 return;
@@ -148,13 +169,39 @@ final class OcrPickupController implements AutoCloseable {
             // Single timer advances cumulative stillness on one monotonic clock;
             // negative return means frozen/confirming so OCR never pre-fires mid-drag.
             final Runnable dwellTick = () -> stepDwell(SystemClock.uptimeMillis());
+            private boolean noFrame;
             private void stepDwell(long now) {
                 main.removeCallbacks(dwellTick);
                 if (pressed == null || !moved || held || closed || ocrRequested || generation != gestureGeneration) return;
                 long rem = dwell.move(aimX, aimY, now);
-                if (rem == 0) { setDwellProgress(0f); ocrRequested = true; startPickup(false); return; }
+                if (rem >= 0 && !armed && tapBand == null && !tapAuth) onIntent();
+                if (rem == 0) {
+                    setDwellProgress(0f); ocrRequested = true;
+                    if (noFrame && !ScreenCaptureFrames.liveFrame()) { noFrame = false; requestAuthorization(true); return; }
+                    startPickup(false); return;
+                }
                 setDwellProgress(dwell.progress());
                 main.postDelayed(dwellTick, rem > 0 ? Math.min(33, rem) : 33);
+            }
+            // The gate just confirmed stillness, so the pickup intent is clear:
+            // with a live frame, start the speculative band read now and let
+            // the remaining dwell time overlap it; with no live frame, shorten
+            // this gesture's dwell so authorization is requested early.
+            private void onIntent() {
+                if (ScreenCaptureFrames.liveFrame()) {
+                    noFrame = false;
+                    wm.getDefaultDisplay().getRealMetrics(screen);
+                    tapBand = new Rect(Math.max(0, Math.round(aimX-140*density)), Math.max(0, Math.round(aimY-36*density)),
+                            Math.min(screen.widthPixels, Math.round(aimX+140*density)), Math.min(screen.heightPixels, Math.round(aimY+36*density)));
+                    tapSession = SystemClock.elapsedRealtimeNanos();
+                    tapText = tapError = tapPhrase = null;
+                    context.startService(new Intent(context, MainActivity.ScreenCaptureService.class)
+                            .setAction(MainActivity.ScreenCaptureService.ACT_OCR_TAP)
+                            .putExtra("session", tapSession).putExtra("target", tapBand)
+                            .putExtra("aim_x", aimX).putExtra("aim_y", aimY).putExtra("tolerance", 12*density)
+                            .putExtra("pickup_mode", mode.value)
+                            .putExtra("language", OcrLanguageSettings.get(context).language().value));
+                } else { noFrame = true; dwell.shortenTo(200); }
             }
             final Runnable hold = () -> {
                 if (pressed == null || moved || held || closed || generation != gestureGeneration) return;
@@ -200,8 +247,9 @@ final class OcrPickupController implements AutoCloseable {
                 boolean flipped = pointer.trackDrag(x, y, start.height(), screen.heightPixels, density);
                 int top = Math.round(pointer.clampBubbleTop(y, start.height(), screen.heightPixels, density));
                 updateAim(host.move(x, top)); lastX = x; lastY = y;
-                if (flipped) { sweep.clear(); path.clear(); selected = null; dwell.reset(); setDwellProgress(0f); }
+                if (flipped) { sweep.clear(); path.clear(); selected = null; dwell.reset(); setDwellProgress(0f); dropTap(); }
                 showOverlay();
+                if (armed && tapPath && !tapBand.contains(Math.round(aimX), Math.round(aimY))) startPreviewFallback();
                 if (armed && waiting && regions.isEmpty()) recordPoint();
                 if (!ocrRequested) stepDwell(SystemClock.uptimeMillis());
                 if (armed && (!waiting || !regions.isEmpty())) select();
@@ -219,7 +267,7 @@ final class OcrPickupController implements AutoCloseable {
                         downX = event.getRawX(); downY = event.getRawY(); start = host.position();
                         stopTouch = stop;
                         updateAim(start); lastX = start.left; lastY = start.top; direction = -1;
-                        moved = held = ocrRequested = false; pressed = view; dwell.reset(); dwellProgress = 0;
+                        moved = held = ocrRequested = false; noFrame = false; pressed = view; dwell.reset(); dwellProgress = 0;
                         generation = gestureGeneration;
                         main.postDelayed(hold, 700); return true;
                     case MotionEvent.ACTION_MOVE:
@@ -249,7 +297,11 @@ final class OcrPickupController implements AutoCloseable {
                             }
                         } else if (moved) {
                             host.save();
-                            if (armed) { released = true; if (!waiting) finish(); }
+                            if (armed) {
+                                released = true;
+                                if (tapPath) { if (tapText != null || tapError != null) consumeTap(); else tapWait = true; }
+                                else if (!waiting) finish();
+                            }
                         } else host.tap();
                         pointer.reset();
                         if (overlay != null) overlay.attachPointer();
@@ -267,6 +319,7 @@ final class OcrPickupController implements AutoCloseable {
     }
     private void startPickup(boolean immediatelyRelease) {
         if (!MainActivity.ScreenCaptureService.READY) { requestAuthorization(true); return; }
+        if (immediatelyRelease) dropTap();
         armed = waiting = true; released = immediatelyRelease;
         refining = false;
         final OcrLanguageSettings.Language language = OcrLanguageSettings.get(context).language();
@@ -279,6 +332,15 @@ final class OcrPickupController implements AutoCloseable {
         if (path.isEmpty()) recordPoint();
         showOverlay();
         session = SystemClock.elapsedRealtimeNanos();
+        // Dwell-tap whose speculative band read covers the current aim: reuse
+        // its session and result instead of paying for the full-screen preview.
+        if (!immediatelyRelease && tapBand != null && tapBand.contains(Math.round(aimX), Math.round(aimY))) {
+            session = tapSession; tapPath = true;
+            waiting = tapText == null && tapError == null;
+            main.removeCallbacks(timeout); main.postDelayed(timeout, OCR_TIMEOUT_MS);
+            return;
+        }
+        if (tapBand != null) dropTap();
         final long requestedSession = session;
         Runnable capture = () -> {
             if (!armed || closed || session != requestedSession) return;
@@ -417,9 +479,67 @@ final class OcrPickupController implements AutoCloseable {
         dwellProgress = value;
         if (overlay != null) overlay.invalidateMarker();
     }
+    /** Discard the speculative band read (aim left it, gesture ended, or a
+     * different pickup path took over). A late result is ignored afterwards
+     * because its session no longer matches. */
+    private void dropTap() {
+        if (tapSession != 0 && tapText == null && tapError == null)
+            context.startService(new Intent(context, MainActivity.ScreenCaptureService.class)
+                    .setAction(MainActivity.ScreenCaptureService.ACT_OCR_CANCEL).putExtra("session", tapSession));
+        tapSession = 0; tapBand = null; tapText = tapError = tapPhrase = null; tapWait = tapPath = false;
+    }
+    private void consumeTap() {
+        String text = tapText, error = tapError, phrase = tapPhrase;
+        armed = false; cancel();
+        if (error == null && text != null && !text.trim().isEmpty()) lookupFinal(text, phrase);
+        else if (error != null) Toast.makeText(context, error, Toast.LENGTH_LONG).show();
+        else Toast.makeText(context, "准星附近没有文字，请对准文字重试", Toast.LENGTH_SHORT).show();
+    }
+    /** The user turned a dwell-tap into a sweep after all: abandon the band
+     * result and run the full-screen preview for this session. */
+    private void startPreviewFallback() {
+        tapPath = false; dropTap();
+        waiting = true;
+        context.startService(new Intent(context, MainActivity.ScreenCaptureService.class)
+                .setAction(MainActivity.ScreenCaptureService.ACT_OCR_PREVIEW)
+                .putExtra("session", session).putExtra("pickup_mode", mode.value)
+                .putExtra("language", OcrLanguageSettings.get(context).language().value));
+        main.removeCallbacks(timeout); main.postDelayed(timeout, OCR_TIMEOUT_MS);
+    }
+    /** Verify an assembled phrase against the dictionaries: the longest
+     * candidate containing the picked word wins; anything else (no phrase, no
+     * match, lookup unavailable) falls back to the word itself. */
+    private void lookupFinal(String text, String phrase) {
+        if (phrase == null || phrase.equals(text)) { host.lookup(text); return; }
+        String[] words = phrase.split(" ");
+        int at = -1;
+        for (int i = 0; i < words.length; i++) if (words[i].equals(text)) { at = i; break; }
+        if (at < 0 || words.length < 2) { host.lookup(text); return; }
+        List<String> candidates = new ArrayList<>();
+        for (int len = words.length; len >= 2; len--)
+            for (int start = Math.max(0, at - len + 1); start <= at && start + len <= words.length; start++) {
+                StringBuilder joined = new StringBuilder();
+                for (int i = start; i < start + len; i++) { if (joined.length() > 0) joined.append(' '); joined.append(words[i]); }
+                candidates.add(joined.toString());
+            }
+        DictionaryRepository repository = DictionaryRepository.get(context);
+        repository.ensureLoaded(loadError -> {
+            if (closed || loadError != null) { if (!closed) host.lookup(text); return; }
+            repository.execute(() -> {
+                String chosen = text;
+                try {
+                    Set<String> matches = repository.matchTerms(candidates);
+                    for (String candidate : candidates) if (matches.contains(candidate)) { chosen = candidate; break; }
+                } catch (Exception ignored) { /* fall back to the picked word */ }
+                String result = chosen;
+                main.post(() -> { if (!closed) host.lookup(result); });
+            }, error -> { /* the work block always posts its own result */ });
+        });
+    }
     private void fail(String error) { cancel(); Toast.makeText(context, error, Toast.LENGTH_LONG).show(); }
     void cancel() {
         if (stopTouch != null) { stopTouch.run(); stopTouch = null; }
+        dropTap(); tapAuth = false;
         setDwellProgress(0f);
         if (armed && MainActivity.ScreenCaptureService.READY) context.startService(new Intent(context, MainActivity.ScreenCaptureService.class)
                 .setAction(MainActivity.ScreenCaptureService.ACT_OCR_CANCEL).putExtra("session", session));

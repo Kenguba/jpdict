@@ -19,6 +19,12 @@ final class ScreenCaptureFrames implements AutoCloseable {
     private final Handler callbackHandler;
     private volatile boolean closed;
     volatile boolean hasFrame;
+    /** Last drained frame across instances; readers judge liveness by age so a
+     * silently stalled projection (frames stopped, session alive) is visible. */
+    private static volatile long lastFrameAt;
+    static boolean liveFrame() {
+        return lastFrameAt != 0 && android.os.SystemClock.uptimeMillis() - lastFrameAt < 500;
+    }
     private final long startedAt = android.os.SystemClock.uptimeMillis();
     private Image latest;
     private RuntimeException failure;
@@ -41,6 +47,7 @@ final class ScreenCaptureFrames implements AutoCloseable {
             if (latest != null) latest.close();
             latest = next;
             hasFrame = true;
+            lastFrameAt = android.os.SystemClock.uptimeMillis();
         } catch (RuntimeException error) {
             failure = error;
         }
