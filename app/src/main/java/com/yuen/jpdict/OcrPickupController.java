@@ -336,9 +336,7 @@ final class OcrPickupController implements AutoCloseable {
         if (path.isEmpty()) recordPoint();
         showOverlay();
         session = SystemClock.elapsedRealtimeNanos();
-        // Dwell-tap whose speculative band read was keyed to (nearly) this
-        // exact aim and is still fresh: reuse its session and result instead
-        // of paying for the full-screen preview.
+        // Fresh speculative read keyed to this aim: reuse it, skip the preview.
         if (!immediatelyRelease && tapFresh() && tapCoversAim()) {
             session = tapSession; tapPath = true;
             waiting = tapText == null && tapError == null;
@@ -487,18 +485,15 @@ final class OcrPickupController implements AutoCloseable {
     /** Discard the speculative band read (aim left it, gesture ended, or a
      * different pickup path took over). A late result is ignored afterwards
      * because its session no longer matches. */
-    /** A speculative result lives 2.5s from its start: the screen under the
-     * bubble may have moved on even when the finger has not. */
+    /** A speculative result lives 2.5s from its start. */
     private boolean tapFresh() {
         return tapBand != null && SystemClock.elapsedRealtime() - tapAt <= 2500;
     }
-    /** The band read was aimed at one point; only a 15dp neighbourhood of
-     * that point may reuse it. The full crop box is far too wide a key: a
-     * micro-move inside it changes the word under the aim. */
+    /** Only a 15dp neighbourhood of the read's aim point may reuse it. */
     private boolean tapCoversAim() {
         if (tapBand == null) return false;
-        float dx = aimX - tapAimX, dy = aimY - tapAimY, radius = 15 * density;
-        return dx * dx + dy * dy <= radius * radius;
+        float dx = aimX - tapAimX, dy = aimY - tapAimY, r = 15 * density;
+        return dx * dx + dy * dy <= r * r;
     }
     private void dropTap() {
         if (tapSession != 0 && tapText == null && tapError == null)
@@ -518,10 +513,7 @@ final class OcrPickupController implements AutoCloseable {
      * result and run the full-screen preview for this session. */
     private void startPreviewFallback() {
         tapPath = false; dropTap();
-        // Never reuse the tap session here: the service keys its single
-        // operation slot (and its retired-task ledger) by session, so a
-        // shared id lets the tap's late callback impersonate this preview
-        // and lets this preview's finish un-retire the tap task.
+        // Fresh session: a shared id lets the tap's late callback impersonate this preview.
         session = SystemClock.elapsedRealtimeNanos();
         waiting = true;
         context.startService(new Intent(context, MainActivity.ScreenCaptureService.class)

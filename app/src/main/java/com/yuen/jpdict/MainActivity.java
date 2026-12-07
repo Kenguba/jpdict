@@ -24,6 +24,7 @@ import android.widget.*;
 import android.widget.RemoteViews;
 
 import java.util.*;
+import java.util.concurrent.*;
 
 public class MainActivity extends Activity {
 
@@ -393,7 +394,7 @@ public class MainActivity extends Activity {
         OcrPickupMode previewMode=OcrPickupMode.WORD;
         final Handler captureMain=new Handler(Looper.getMainLooper());
         final Set<Long> retiredPreviewOperations=new HashSet<>();
-        final java.util.concurrent.ExecutorService phraseQueries=java.util.concurrent.Executors.newSingleThreadExecutor(runnable->new Thread(runnable,"jpdict-phrase"));
+        final ExecutorService phraseQueries=Executors.newSingleThreadExecutor(r->new Thread(r,"jpdict-phrase"));
         static final Set<Long> RETIRED_PREVIEW_TASKS=new HashSet<>();
         final Runnable previewWatchdog=()->timeoutPreviewOperation(previewWatchdogSession);
         @Override public void onCreate(){
@@ -595,10 +596,7 @@ public class MainActivity extends Activity {
                 }
             },sessionBound?100:280);
         }
-        /** One selection read over an already-captured bitmap: the dwell-tap
-         * band (frame == null, the bitmap is the band crop and is recycled)
-         * and preview refinement (frame != null, the borrowed preview frame
-         * is closed and released) share everything but the cleanup. */
+        /** Selection read for the tap band (frame == null) and refinement. */
         void runSelection(Bitmap bitmap,Rect target,float x,float y,float tolerance,long session,
                 MultilingualOcrRecognizer.Region seed,OcrPreviewFrame frame,String emptyError){
             if(ocrRecognizer==null){
@@ -771,17 +769,13 @@ public class MainActivity extends Activity {
                 broadcastRefined(session,text,error);
                 return;
             }
-            // Phrase verification leaves the capture lane entirely: the
-            // operation is already finished above, and the bounded,
-            // deadline-capped dictionary check runs on its own thread.
-            // The install queue (repository.execute) is never used here:
-            // every call into it would also reload and recover storage.
+            // Own thread, never the install queue (it reloads storage).
             try{
                 phraseQueries.execute(()->{
                     String chosen=resolvePhrase(text,phrase);
                     captureMain.post(()->{ if(session==previewSession) broadcastRefined(session,chosen,null); });
                 });
-            }catch(java.util.concurrent.RejectedExecutionException full){
+            }catch(RejectedExecutionException full){
                 broadcastRefined(session,text,error);
             }
         }
@@ -790,14 +784,11 @@ public class MainActivity extends Activity {
             if(text!=null)out.putExtra("text",text);if(error!=null)out.putExtra("error",error);
             sendBroadcast(out);
         }
-        /** The longest dictionary-verified candidate containing the picked
-         * word wins; candidates are built around every occurrence of the
-         * word in the line, not just the first. Anything else (no phrase,
-         * no match, dictionaries unavailable) falls back to the word. */
+        /** Longest verified candidate containing the picked word wins; else the word. */
         String resolvePhrase(String text,String phrase){
             String[] words=phrase.split(" ");
             if(words.length<2)return text;
-            java.util.LinkedHashSet<String> candidates=new java.util.LinkedHashSet<>();
+            LinkedHashSet<String> candidates=new LinkedHashSet<>();
             for(int at=0;at<words.length;at++){
                 if(!words[at].equals(text))continue;
                 for(int len=words.length;len>=2;len--)
@@ -811,7 +802,7 @@ public class MainActivity extends Activity {
             try{
                 DictionaryRepository repository=DictionaryRepository.get(this);
                 repository.ensureLoaded(loadError->{});
-                java.util.Set<String> matches=repository.matchTerms(new java.util.ArrayList<>(candidates));
+                Set<String> matches=repository.matchTerms(new ArrayList<>(candidates));
                 for(String candidate:candidates) if(matches.contains(candidate)) return candidate;
             }catch(Exception ignored){ /* fall back to the picked word */ }
             return text;

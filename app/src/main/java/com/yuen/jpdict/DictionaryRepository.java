@@ -430,8 +430,7 @@ final class DictionaryRepository {
         Set<String> matches = new HashSet<>();
         if (terms == null || terms.isEmpty()) return matches;
         List<String> remaining = new ArrayList<>(new LinkedHashSet<>(terms));
-        // Same bounds as suggest(): phrase verification rides the pickup path,
-        // so it must never fan out over every installed dictionary unbounded.
+        // Same bounds as suggest(): capped count, deadline.
         long deadline = System.nanoTime() + 280000000L;
         int visited = 0;
         for (Dictionary dictionary : snapshot) if (dictionary.enabled) {

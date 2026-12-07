@@ -23,9 +23,7 @@ final class OcrDwellGate {
         still = stillSpeedPerSecond; flick = stillSpeedPerSecond * 12f;
     }
     void reset() { started = false; banked = stillMs = 0; delayMs = DELAY_MS; }
-    /** One gesture may retarget its dwell (e.g. no live frame: ask for
-     * authorization early instead of banking the full recognition dwell).
-     * Restorable: a later call re-arms the full delay within the gesture. */
+    /** Retarget this gesture's dwell; restorable. */
     void setDelay(long ms) { delayMs = Math.max(1, ms); }
     float progress() { return started ? Math.min(1f, banked / (float) delayMs) : 0f; }
     long move(float x, float y, long now) {

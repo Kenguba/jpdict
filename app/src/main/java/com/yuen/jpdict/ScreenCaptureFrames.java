@@ -19,9 +19,7 @@ final class ScreenCaptureFrames implements AutoCloseable {
     private final Handler callbackHandler;
     private volatile boolean closed;
     volatile boolean hasFrame;
-    /** Instance currently serving the projection. Readers judge liveness from
-     * its own frame state, never a bare frame age: a healthy projection
-     * showing a still page delivers no new frames for seconds at a time. */
+    /** Serving instance; liveness from its frame state, not frame age. */
     private static volatile ScreenCaptureFrames active;
     private static volatile long lastFrameAt;
     static boolean liveFrame() {
