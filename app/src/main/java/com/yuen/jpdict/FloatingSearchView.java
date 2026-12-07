@@ -1266,7 +1266,7 @@ final class FloatingSearchView extends FrameLayout {
                 getResources().getDisplayMetrics().density);
         boolean visible = progress > 0 && drawerMotion.limit() > 0;
         boolean push = drawerMode == DrawerStyleSettings.Mode.PUSH;
-        boolean sink = push || drawerMode == DrawerStyleSettings.Mode.OVERLAY;
+        boolean sink = drawerMode != DrawerStyleSettings.Mode.FULL_PAGE;
         drawer.setVisibility(visible ? VISIBLE : INVISIBLE);
         drawer.setTranslationX(drawerGeometry.menuX); drawer.setTranslationY(drawerGeometry.menuY);
         drawer.setPivotX(0); drawer.setPivotY(getHeight() / 2f - drawer.getTop());

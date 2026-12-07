@@ -180,7 +180,7 @@ final class DrawerPreviewView extends View {
         drawPage(canvas);
         if (geometry.shade > 0) {
             paint.setColor(((int) (255 * geometry.shade) << 24) | 0x020813);
-            canvas.drawRect(0, 0, phone.width(), phone.height(), paint);
+            canvas.drawRect(Math.max(0, geometry.pageX), 0, phone.width(), phone.height(), paint);
         }
         if (mode != DrawerStyleSettings.Mode.PUSH) drawMenu(canvas);
         canvas.restore();
@@ -265,7 +265,7 @@ final class DrawerPreviewView extends View {
         canvas.save();
         canvas.translate(geometry.pageX, 0);
         canvas.scale(geometry.pageScale, geometry.pageScale, phone.width() / 2, phone.height() / 2);
-        float radius = mode == DrawerStyleSettings.Mode.FULL_PAGE ? 0 : 12 * density;
+        float radius = mode == DrawerStyleSettings.Mode.FULL_PAGE ? 0 : 12 * density * geometry.fraction;
         paint.setColor(AppTheme.isDark() ? 0xff122036 : 0xffced8e5);
         canvas.drawRoundRect(-3 * density, 0, phone.width(), phone.height(), radius, radius, paint);
         paint.setColor(AppTheme.color(AppTheme.PAPER));

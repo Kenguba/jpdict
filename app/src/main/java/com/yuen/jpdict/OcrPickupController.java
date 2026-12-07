@@ -443,7 +443,7 @@ final class OcrPickupController implements AutoCloseable {
                 // Dwell progress fills the dot itself; there is no outer ring.
                 if (!armed && dwellProgress > 0f) {
                     pointerPaint.setStyle(Paint.Style.FILL);
-                    canvas.drawCircle(cx, cy, 4*density*dwellProgress, pointerPaint);
+                    canvas.drawCircle(cx, cy, 3.5f*density*(float)Math.sqrt(dwellProgress), pointerPaint);
                     pointerPaint.setStyle(Paint.Style.STROKE);
                 }
             }
