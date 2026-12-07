@@ -1266,6 +1266,7 @@ final class FloatingSearchView extends FrameLayout {
                 getResources().getDisplayMetrics().density);
         boolean visible = progress > 0 && drawerMotion.limit() > 0;
         boolean push = drawerMode == DrawerStyleSettings.Mode.PUSH;
+        boolean sink = push || drawerMode == DrawerStyleSettings.Mode.OVERLAY;
         drawer.setVisibility(visible ? VISIBLE : INVISIBLE);
         drawer.setTranslationX(drawerGeometry.menuX); drawer.setTranslationY(drawerGeometry.menuY);
         drawer.setPivotX(0); drawer.setPivotY(getHeight() / 2f - drawer.getTop());
@@ -1278,8 +1279,8 @@ final class FloatingSearchView extends FrameLayout {
         page.setTranslationX(drawerGeometry.pageX); textExplosion.setTranslationX(drawerGeometry.pageX);
         page.setScaleX(drawerGeometry.pageScale); page.setScaleY(drawerGeometry.pageScale);
         textExplosion.setScaleX(drawerGeometry.pageScale); textExplosion.setScaleY(drawerGeometry.pageScale);
-        drawerPageBackground.setCornerRadius(push ? dp(18) * drawerGeometry.fraction : 0);
-        page.setClipToOutline(push && visible);
+        drawerPageBackground.setCornerRadius(sink ? dp(18) * drawerGeometry.fraction : 0);
+        page.setClipToOutline(sink && visible);
         drawerDismiss.setVisibility(visible ? VISIBLE : GONE);
         drawerDismiss.setTranslationX(drawerMode == DrawerStyleSettings.Mode.OVERLAY ? 0 : Math.max(0, drawerGeometry.pageX));
         drawerDismiss.setTranslationZ(pageElevation + (push && visible ? dp(1) : 0));
