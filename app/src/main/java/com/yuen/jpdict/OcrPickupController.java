@@ -484,9 +484,6 @@ final class OcrPickupController implements AutoCloseable {
         dwellProgress = value;
         if (overlay != null) overlay.invalidateMarker();
     }
-    /** Discard the speculative band read (aim left it, gesture ended, or a
-     * different pickup path took over). A late result is ignored afterwards
-     * because its session no longer matches. */
     /** A speculative result lives 2.5s from its start. */
     private boolean tapFresh() {
         return tapBand != null && SystemClock.elapsedRealtime() - tapAt <= 2500;
@@ -497,6 +494,9 @@ final class OcrPickupController implements AutoCloseable {
         float dx = aimX - tapAimX, dy = aimY - tapAimY, r = 15 * density;
         return dx * dx + dy * dy <= r * r;
     }
+    /** Discard the speculative band read (aim left it, gesture ended, or a
+     * different pickup path took over). A late result is ignored afterwards
+     * because its session no longer matches. */
     private void dropTap() {
         if (tapSession != 0 && tapText == null && tapError == null)
             context.startService(new Intent(context, MainActivity.ScreenCaptureService.class)
