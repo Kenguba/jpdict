@@ -317,7 +317,7 @@ public class MainActivity extends Activity {
         static final int REQ_CAPTURE=7001, REQ_NOTIFY=7002;
         static void launch(Context c){c.startActivity(new Intent(c,OcrActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_NO_ANIMATION));}
         private boolean granted;
-        @Override public void onCreate(Bundle b){ super.onCreate(b); ask(true); }
+        @Override public void onCreate(Bundle b){ super.onCreate(b); if(b==null)ask(true); }
         void ask(boolean requestNotification){
             try{
                 getSharedPreferences("crash_log",MODE_PRIVATE)
@@ -363,7 +363,7 @@ public class MainActivity extends Activity {
             finish();
         }
         @Override protected void onDestroy(){
-            if(isFinishing() && !isChangingConfigurations())sendBroadcast(new Intent(ACTION_FINISHED).setPackage(getPackageName()).putExtra("granted",granted));
+            if(isFinishing() && !isChangingConfigurations()){getSharedPreferences("crash_log",MODE_PRIVATE).edit().remove("last_action").apply();sendBroadcast(new Intent(ACTION_FINISHED).setPackage(getPackageName()).putExtra("granted",granted));}
             super.onDestroy();
         }
     }
