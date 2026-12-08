@@ -800,7 +800,7 @@ public class MainActivity extends Activity {
                     for(int start=Math.max(0,at-len+1);start<=at && start+len<=words.length;start++){
                         StringBuilder joined=new StringBuilder();
                         for(int i=start;i<start+len;i++){ if(joined.length()>0)joined.append(' '); joined.append(words[i]); }
-                        spans.putIfAbsent(joined.toString(),new int[]{start,start+len});
+                        if(spans.get(joined.toString())==null)spans.put(joined.toString(),new int[]{start,start+len});
                     }
                 }
             if(spans.isEmpty())return text;
