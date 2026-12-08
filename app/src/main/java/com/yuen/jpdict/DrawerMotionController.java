@@ -38,13 +38,13 @@ final class DrawerMotionController {
     /** Reused output; the preview scales the same real-window geometry. */
     static final class Geometry {
         float pageX, pageScale, menuX, menuY, menuScale, shade, fraction;
-        void update(DrawerStyleSettings.Mode mode, float progress, float limit, float width, float density) {
+        void update(DrawerModeSettings.Mode mode, float progress, float limit, float width, float density) {
             fraction = limit <= 0 ? 0 : clamp(progress / limit, 0, 1);
-            pageX = mode == DrawerStyleSettings.Mode.OVERLAY ? 0 : width * progress;
-            pageScale = 1 - fraction * (mode == DrawerStyleSettings.Mode.FULL_PAGE ? 0 : .14f);
+            pageX = mode == DrawerModeSettings.Mode.OVERLAY ? 0 : width * progress;
+            pageScale = 1 - fraction * (mode == DrawerModeSettings.Mode.FULL_PAGE ? 0 : .14f);
             menuX = -width * (1 - progress); menuY = 0; menuScale = 1;
             shade = .56f * fraction;
-            if (mode == DrawerStyleSettings.Mode.PUSH) {
+            if (mode == DrawerModeSettings.Mode.PUSH) {
                 menuX = -12 * density * (1 - fraction);
                 menuY = 10 * density * (1 - fraction);
                 menuScale = 1 - .042f * (1 - fraction);

@@ -23,10 +23,10 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 /** Native routed settings, using the same motion rules as the real search drawer. */
-public final class DrawerStyleSettingsActivity extends FloatingSearchPageActivity {
+public final class DrawerModeSettingsActivity extends FloatingSearchPageActivity {
     private static final int BLUE = AppTheme.ACCENT, INK = AppTheme.INK, MUTED = AppTheme.MUTED;
-    private DrawerStyleSettings settings;
-    private DrawerStyleSettings.Mode selected;
+    private DrawerModeSettings settings;
+    private DrawerModeSettings.Mode selected;
     private DrawerPreviewView preview;
     private DrawerWaterfallPreview waterfall;
     private RatioSlider slider;
@@ -37,10 +37,10 @@ public final class DrawerStyleSettingsActivity extends FloatingSearchPageActivit
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        settings = new DrawerStyleSettings(this); selected = settings.mode();
+        settings = new DrawerModeSettings(this); selected = settings.mode();
         int sw = getResources().getConfiguration().screenWidthDp, sh = getResources().getConfiguration().screenHeightDp;
         boolean narrow = sw <= 365;
-        LinearLayout root = createPage("侧边栏展开方式", false);
+        LinearLayout root = createPage("侧边栏模式", false);
         ScrollView scroll = new ScrollView(this);
         scroll.setVerticalScrollBarEnabled(false); scroll.setFillViewport(true);
         LinearLayout content = column(); content.setPadding(dp(12), dp(8), dp(12), dp(16));
@@ -72,7 +72,7 @@ public final class DrawerStyleSettingsActivity extends FloatingSearchPageActivit
         boolean stacked = sw
                 / getResources().getConfiguration().fontScale < 330;
         choices.setOrientation(stacked ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-        for (DrawerStyleSettings.Mode mode : DrawerStyleSettings.Mode.values()) {
+        for (DrawerModeSettings.Mode mode : DrawerModeSettings.Mode.values()) {
             LinearLayout card = makeCard(mode);
             LinearLayout.LayoutParams params = stacked ? margins(-1, -2, 0, 0, 0, 10)
                     : new LinearLayout.LayoutParams(0, -1, 1);
@@ -112,7 +112,7 @@ public final class DrawerStyleSettingsActivity extends FloatingSearchPageActivit
         select(selected, false);
     }
 
-    private LinearLayout makeCard(DrawerStyleSettings.Mode mode) {
+    private LinearLayout makeCard(DrawerModeSettings.Mode mode) {
         int i = mode.ordinal();
         LinearLayout card = column(); cards[i] = card;
         card.setPadding(dp(9), dp(10), dp(9), dp(10));
@@ -154,10 +154,10 @@ public final class DrawerStyleSettingsActivity extends FloatingSearchPageActivit
         return card;
     }
 
-    private void select(DrawerStyleSettings.Mode mode, boolean animate) {
+    private void select(DrawerModeSettings.Mode mode, boolean animate) {
         slider.cancel(); selected = mode;
         if (animate) settings.select(mode);
-        for (DrawerStyleSettings.Mode option : DrawerStyleSettings.Mode.values()) {
+        for (DrawerModeSettings.Mode option : DrawerModeSettings.Mode.values()) {
             int i = option.ordinal(); boolean checked = option == selected;
             cards[i].setBackground(new RippleDrawable(ColorStateList.valueOf(0x18006bff),
                     new GradientPanel(checked, false), null));
@@ -191,7 +191,7 @@ public final class DrawerStyleSettingsActivity extends FloatingSearchPageActivit
         private float startX, startY;
         private boolean thumb;
 
-        RatioSlider() { super(DrawerStyleSettingsActivity.this); setFocusable(true); setClickable(true); }
+        RatioSlider() { super(DrawerModeSettingsActivity.this); setFocusable(true); setClickable(true); }
         void refresh() { value = settings.ratio(selected); setContentDescription(value + "%，长按调整"); invalidate(); }
         private float left() { return dp(28); }
         private float right() { return Math.max(left() + 1, getWidth() - dp(76)); }

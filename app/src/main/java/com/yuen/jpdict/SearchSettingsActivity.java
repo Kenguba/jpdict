@@ -66,8 +66,8 @@ public final class SearchSettingsActivity extends FloatingSearchPageActivity {
         bubbleSummary = addRow(app, SearchIconView.Kind.SETTINGS, "悬浮按钮", "",
                 () -> FloatingSearchRoutes.openFromActivity(
                         this, FloatingSearchRoutes.PAGE_BUBBLE_SETTINGS, true));
-        drawerSummary = addRow(app, SearchIconView.Kind.SIDEBAR, "侧边栏展开方式", "",
-                () -> FloatingSearchRoutes.openFromActivity(this, FloatingSearchRoutes.PAGE_DRAWER_STYLE, true));
+        drawerSummary = addRow(app, SearchIconView.Kind.SIDEBAR, "侧边栏模式", "",
+                () -> FloatingSearchRoutes.openFromActivity(this, FloatingSearchRoutes.PAGE_DRAWER_MODE, true));
         addRow(app, SearchIconView.Kind.HAPTICS, "触感反馈", null,
                 () -> openSystemPage(new Intent(Settings.ACTION_SOUND_SETTINGS)));
         addRow(app, SearchIconView.Kind.WIDGET, "桌面小组件", null,
@@ -267,13 +267,13 @@ public final class SearchSettingsActivity extends FloatingSearchPageActivity {
                 + (saved.roundnessPercent == 100 ? "圆形"
                         : saved.roundnessPercent == 0 ? "方形" : "圆角 " + saved.roundnessPercent + "%"));
         refreshGroqStatus();
-        DrawerStyleSettings drawerStyle = new DrawerStyleSettings(this);
-        drawerSummary.setText(drawerStyle.mode().title + " · " + drawerStyle.ratio(drawerStyle.mode()) + "%");
+        DrawerModeSettings drawerSettings = new DrawerModeSettings(this);
+        drawerSummary.setText(drawerSettings.mode().title + " · " + drawerSettings.ratio(drawerSettings.mode()) + "%");
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == FloatingSearchRoutes.REQUEST_DRAWER_STYLE && result == RESULT_OK) {
+        if (request == FloatingSearchRoutes.REQUEST_DRAWER_MODE && result == RESULT_OK) {
             FloatingSearchRoutes.experienceDrawer(this);
         }
     }

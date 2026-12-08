@@ -24,8 +24,8 @@ final class FloatingSearchRoutes {
     static final String EXTRA_PAGE_REQUEST = "floating_search_page_request";
 
     static final String PAGE_SETTINGS = "settings";
-    static final String PAGE_DRAWER_STYLE = "drawer_style";
-    static final int REQUEST_DRAWER_STYLE = 204;
+    static final String PAGE_DRAWER_MODE = "drawer_mode";
+    static final int REQUEST_DRAWER_MODE = 204;
     static final String EXTRA_EXPERIENCE = "drawer_experience_request";
     static final String ACTION_EXPERIENCE_RESULT = "com.yuen.jpdict.DRAWER_EXPERIENCE_RESULT";
     static final String PAGE_BUBBLE_SETTINGS = "bubble_settings";
@@ -53,8 +53,8 @@ final class FloatingSearchRoutes {
             destination = DrawerFilesActivity.class;
         } else if (PAGE_DICTIONARIES.equals(page)) {
             destination = DictionaryActivity.class;
-        } else if (PAGE_DRAWER_STYLE.equals(page)) {
-            destination = DrawerStyleSettingsActivity.class;
+        } else if (PAGE_DRAWER_MODE.equals(page)) {
+            destination = DrawerModeSettingsActivity.class;
         } else if (PAGE_SETTINGS.equals(page)) {
             destination = SearchSettingsActivity.class;
         } else return null;
@@ -83,7 +83,7 @@ final class FloatingSearchRoutes {
                     .putExtra(EXTRA_PAGE_REQUEST, current.getStringExtra(EXTRA_PAGE_REQUEST));
         }
         try {
-            if (PAGE_DRAWER_STYLE.equals(page)) activity.startActivityForResult(next, REQUEST_DRAWER_STYLE);
+            if (PAGE_DRAWER_MODE.equals(page)) activity.startActivityForResult(next, REQUEST_DRAWER_MODE);
             else activity.startActivity(next);
             activity.overridePendingTransition(0, 0);
         } catch (RuntimeException error) { pageError(activity); }
@@ -120,7 +120,7 @@ final class FloatingSearchRoutes {
     static void experienceDrawer(Activity activity) {
         if (!android.provider.Settings.canDrawOverlays(activity)) { pageError(activity); return; }
         Intent source = activity.getIntent();
-        if (activity instanceof DrawerStyleSettingsActivity && source.getBooleanExtra(EXTRA_RETURN_TO_SETTINGS, false)) {
+        if (activity instanceof DrawerModeSettingsActivity && source.getBooleanExtra(EXTRA_RETURN_TO_SETTINGS, false)) {
             activity.setResult(Activity.RESULT_OK); activity.finish(); activity.overridePendingTransition(0, 0); return;
         }
         if (source.hasExtra(EXTRA_EXPERIENCE)) return;

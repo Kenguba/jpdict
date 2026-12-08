@@ -21,7 +21,7 @@ import java.lang.reflect.Field;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** Real Android event, layout, settings and retained-session regressions in a disposable package. */
-final class DrawerStyleValidation {
+final class DrawerModeValidation {
     private int checks;
     private void check(boolean condition, String message) { checks++; if (!condition) throw new AssertionError(message); }
     private void near(float value, float expected, String message) { check(Math.abs(value - expected) < .5f, message); }
@@ -38,7 +38,7 @@ final class DrawerStyleValidation {
     static String run(Instrumentation test) throws Exception {
         Context context = test.getTargetContext();
         if ("com.yuen.jpdict".equals(context.getPackageName())) throw new AssertionError("Use disposable QA applicationId");
-        DrawerStyleValidation validation = new DrawerStyleValidation();
+        DrawerModeValidation validation = new DrawerModeValidation();
         validation.voiceTheme(test, context);
         validation.fireflyTheme(test, context);
         validation.dividerThemes(test, context);
@@ -219,29 +219,29 @@ final class DrawerStyleValidation {
 
     private void preferences(Instrumentation test, Context context) throws Exception {
         onMain(test, () -> {
-            android.content.SharedPreferences store = context.getSharedPreferences("drawer_style", 0);
+            android.content.SharedPreferences store = context.getSharedPreferences("drawer_mode", 0);
             store.edit().clear().commit();
-            DrawerStyleSettings settings = new DrawerStyleSettings(context);
-            check(settings.mode() == DrawerStyleSettings.Mode.FULL_PAGE && settings.ratio(settings.mode()) == 100,
+            DrawerModeSettings settings = new DrawerModeSettings(context);
+            check(settings.mode() == DrawerModeSettings.Mode.FULL_PAGE && settings.ratio(settings.mode()) == 100,
                     "Fresh install retains original full-page width");
-            check(DrawerStyleSettings.Mode.values().length == 3, "Exactly three modes");
-            for (DrawerStyleSettings.Mode mode : DrawerStyleSettings.Mode.values()) {
+            check(DrawerModeSettings.Mode.values().length == 3, "Exactly three modes");
+            for (DrawerModeSettings.Mode mode : DrawerModeSettings.Mode.values()) {
                 settings.select(mode); settings.saveRatio(mode, 20 + mode.ordinal());
-                DrawerStyleSettings reloaded = new DrawerStyleSettings(context);
+                DrawerModeSettings reloaded = new DrawerModeSettings(context);
                 check(reloaded.mode() == mode && reloaded.ratio(mode) == 20 + mode.ordinal(), "Reload preserves each choice and ratio");
             }
             store.edit().putInt("mode", 2).putString("full_page_ratio", "bad type").commit();
-            check(settings.mode() == DrawerStyleSettings.Mode.FULL_PAGE && settings.ratio(settings.mode()) == 100,
+            check(settings.mode() == DrawerModeSettings.Mode.FULL_PAGE && settings.ratio(settings.mode()) == 100,
                     "Bad storage types do not crash or overwrite other preferences");
             store.edit().putString("mode", "future").commit();
-            check(settings.mode() == DrawerStyleSettings.Mode.FULL_PAGE, "Unknown mode has a safe first-mode fallback");
+            check(settings.mode() == DrawerModeSettings.Mode.FULL_PAGE, "Unknown mode has a safe first-mode fallback");
             store.edit().clear().commit();
         });
     }
 
     private void search(Instrumentation test, Context context) throws Exception {
         WindowManager windows = context.getSystemService(WindowManager.class);
-        DrawerStyleSettings settings = new DrawerStyleSettings(context);
+        DrawerModeSettings settings = new DrawerModeSettings(context);
         CaptureService service = new CaptureService(context);
         AtomicReference<FloatingSearchView> holder = new AtomicReference<>();
         onMain(test, () -> {
@@ -269,7 +269,7 @@ final class DrawerStyleValidation {
         test.waitForIdleSync(); SystemClock.sleep(100);
         FloatingSearchView view = holder.get();
         try {
-            for (DrawerStyleSettings.Mode mode : DrawerStyleSettings.Mode.values()) {
+            for (DrawerModeSettings.Mode mode : DrawerModeSettings.Mode.values()) {
                 for (int ratio : new int[]{0, 30, 45, 90, 100}) {
                     onMain(test, () -> { settings.select(mode); settings.saveRatio(mode, ratio); view.experienceDrawer(); });
                     SystemClock.sleep(650);
@@ -279,16 +279,16 @@ final class DrawerStyleValidation {
                         View dismiss = (View)field(FloatingSearchView.class, "drawerDismiss").get(view);
                         float width = Math.max(1, Math.round(view.getWidth() * ratio / 100f));
                         near(menu.getWidth(), width, "Actual drawer width matches saved percentage");
-                        near(page.getTranslationX(), ratio == 0 || mode == DrawerStyleSettings.Mode.OVERLAY ? 0 : width,
+                        near(page.getTranslationX(), ratio == 0 || mode == DrawerModeSettings.Mode.OVERLAY ? 0 : width,
                                 "Page travel matches actual drawer width");
                         check(ratio > 0 ? menu.getVisibility() == View.VISIBLE : menu.getVisibility() != View.VISIBLE && dismiss.getVisibility() == View.GONE,
                                 "Zero percent cannot leave an invisible touch blocker");
-                        check(ratio == 0 || mode != DrawerStyleSettings.Mode.PUSH || page.getZ() > menu.getZ(), "Push keeps the home page in front");
+                        check(ratio == 0 || mode != DrawerModeSettings.Mode.PUSH || page.getZ() > menu.getZ(), "Push keeps the home page in front");
                     });
                     if (ratio == 100) screenshot(test, context, "drawer-" + mode.key);
                 }
             }
-            onMain(test, () -> { settings.select(DrawerStyleSettings.Mode.FULL_PAGE); settings.saveRatio(settings.mode(), 100); });
+            onMain(test, () -> { settings.select(DrawerModeSettings.Mode.FULL_PAGE); settings.saveRatio(settings.mode(), 100); });
             nativeGesture(test, view);
             gestures(test, view);
             onMain(test, () -> {
@@ -403,14 +403,14 @@ final class DrawerStyleValidation {
 
     private void page(Instrumentation test, Context context) throws Exception {
         onMain(test, () -> {
-            DrawerStyleSettings settings = new DrawerStyleSettings(context);
-            settings.select(DrawerStyleSettings.Mode.FULL_PAGE); settings.saveRatio(settings.mode(), 100);
+            DrawerModeSettings settings = new DrawerModeSettings(context);
+            settings.select(DrawerModeSettings.Mode.FULL_PAGE); settings.saveRatio(settings.mode(), 100);
         });
         Activity settingsPage = test.startActivitySync(new Intent(context, SearchSettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        Instrumentation.ActivityMonitor monitor = test.addMonitor(DrawerStyleSettingsActivity.class.getName(), null, false);
-        onMain(test, () -> FloatingSearchRoutes.openFromActivity(settingsPage, FloatingSearchRoutes.PAGE_DRAWER_STYLE, true));
+        Instrumentation.ActivityMonitor monitor = test.addMonitor(DrawerModeSettingsActivity.class.getName(), null, false);
+        onMain(test, () -> FloatingSearchRoutes.openFromActivity(settingsPage, FloatingSearchRoutes.PAGE_DRAWER_MODE, true));
         Activity activity = test.waitForMonitorWithTimeout(monitor, 5000); test.removeMonitor(monitor);
-        check(activity instanceof DrawerStyleSettingsActivity, "Settings launches the separately registered native Activity");
+        check(activity instanceof DrawerModeSettingsActivity, "Settings launches the separately registered native Activity");
         try {
             test.waitForIdleSync(); SystemClock.sleep(100);
             screenshot(test, context, "drawer-settings");
@@ -431,8 +431,8 @@ final class DrawerStyleValidation {
             onMain(test, () -> AppTheme.mode(1)); test.waitForIdleSync(); SystemClock.sleep(100);
             screenshot(test, context, "drawer-settings-dark");
             onMain(test, () -> AppTheme.mode(0)); test.waitForIdleSync();
-            View slider = (View)field(DrawerStyleSettingsActivity.class, "slider").get(activity);
-            DrawerPreviewView preview = (DrawerPreviewView)field(DrawerStyleSettingsActivity.class, "preview").get(activity);
+            View slider = (View)field(DrawerModeSettingsActivity.class, "slider").get(activity);
+            DrawerPreviewView preview = (DrawerPreviewView)field(DrawerModeSettingsActivity.class, "preview").get(activity);
             float density = context.getResources().getDisplayMetrics().density;
             float left = 28 * density, right = slider.getWidth() - 76 * density;
             check(Math.round(preview.progress() * 100) == 0, "Saved width starts with a closed, independent preview");
@@ -495,18 +495,18 @@ final class DrawerStyleValidation {
             onMain(test, () -> { touch(slider, down, MotionEvent.ACTION_DOWN, left + 30 * density);
                 touch(slider, down + 1, MotionEvent.ACTION_MOVE, left + (right - left) * .4f);
                 touch(slider, down + 2, MotionEvent.ACTION_UP, (left + right) / 2); });
-            check(new DrawerStyleSettings(context).ratio(DrawerStyleSettings.Mode.FULL_PAGE) == 100
+            check(new DrawerModeSettings(context).ratio(DrawerModeSettings.Mode.FULL_PAGE) == 100
                     && Math.round(preview.progress() * 100) == 50, "Rail drag previews without changing the saved width");
             test.waitForIdleSync(); SystemClock.sleep(100);
             screenshot(test, context, "drawer-settings-half");
             onMain(test, () -> { long now = SystemClock.uptimeMillis(); touch(slider, now, MotionEvent.ACTION_DOWN, right);
                 touch(slider, now + 1, MotionEvent.ACTION_UP, right); });
-            check(new DrawerStyleSettings(context).ratio(DrawerStyleSettings.Mode.FULL_PAGE) == 100
+            check(new DrawerModeSettings(context).ratio(DrawerModeSettings.Mode.FULL_PAGE) == 100
                     && Math.round(preview.progress() * 100) == 50, "A quick thumb tap neither saves nor changes the preview");
             onMain(test, () -> { long now = SystemClock.uptimeMillis(); touch(slider, now, MotionEvent.ACTION_DOWN, right);
                 touch(slider, now + 1, MotionEvent.ACTION_MOVE, left + (right - left) * .75f);
                 touch(slider, now + 2, MotionEvent.ACTION_UP, left + (right - left) * .7f); });
-            check(new DrawerStyleSettings(context).ratio(DrawerStyleSettings.Mode.FULL_PAGE) == 100
+            check(new DrawerModeSettings(context).ratio(DrawerModeSettings.Mode.FULL_PAGE) == 100
                     && Math.round(preview.progress() * 100) == 50, "Moving the locked thumb cancels adjustment like HTML");
             long hold = SystemClock.uptimeMillis();
             onMain(test, () -> touch(slider, hold, MotionEvent.ACTION_DOWN, right));
@@ -514,11 +514,11 @@ final class DrawerStyleValidation {
             long move = SystemClock.uptimeMillis();
             onMain(test, () -> { touch(slider, hold, move, MotionEvent.ACTION_MOVE, (left + right) / 2);
                 touch(slider, hold, move + 1, MotionEvent.ACTION_UP, (left + right) / 2); });
-            check(new DrawerStyleSettings(context).ratio(DrawerStyleSettings.Mode.FULL_PAGE) == 50,
+            check(new DrawerModeSettings(context).ratio(DrawerModeSettings.Mode.FULL_PAGE) == 50,
                     "A stationary 700ms thumb hold enables width adjustment and saves on release");
             onMain(test, () -> { long now = SystemClock.uptimeMillis(); touch(slider, now, MotionEvent.ACTION_DOWN, right);
                 touch(slider, now + 1, MotionEvent.ACTION_UP, right); });
-            check(new DrawerStyleSettings(context).ratio(DrawerStyleSettings.Mode.FULL_PAGE) == 50,
+            check(new DrawerModeSettings(context).ratio(DrawerModeSettings.Mode.FULL_PAGE) == 50,
                     "Preview cannot expand past the saved width");
             long hold2 = SystemClock.uptimeMillis();
             onMain(test, () -> touch(slider, hold2, MotionEvent.ACTION_DOWN, (left + right) / 2));
@@ -526,11 +526,11 @@ final class DrawerStyleValidation {
             long move2 = SystemClock.uptimeMillis();
             onMain(test, () -> { touch(slider, hold2, move2, MotionEvent.ACTION_MOVE, right);
                 touch(slider, hold2, move2 + 1, MotionEvent.ACTION_CANCEL, right); });
-            check(new DrawerStyleSettings(context).ratio(DrawerStyleSettings.Mode.FULL_PAGE) == 50
+            check(new DrawerModeSettings(context).ratio(DrawerModeSettings.Mode.FULL_PAGE) == 50
                     && Math.round(preview.progress() * 100) == 50, "Cancelled width adjustment restores both saved width and preview");
             onMain(test, () -> { touch(slider, SystemClock.uptimeMillis(), MotionEvent.ACTION_DOWN, left);
                 touch(slider, SystemClock.uptimeMillis() + 1, MotionEvent.ACTION_UP, left); });
-            check(new DrawerStyleSettings(context).ratio(DrawerStyleSettings.Mode.FULL_PAGE) == 50
+            check(new DrawerModeSettings(context).ratio(DrawerModeSettings.Mode.FULL_PAGE) == 50
                     && Math.round(preview.progress() * 100) == 0, "Track tap previews closed without saving width");
             onMain(test, () -> {
                 long now = SystemClock.uptimeMillis();
@@ -546,14 +546,14 @@ final class DrawerStyleValidation {
                     progress.putFloat(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, 60);
                     slider.performAccessibilityAction(android.R.id.accessibilityActionSetProgress, progress);
                 });
-                check(new DrawerStyleSettings(context).ratio(DrawerStyleSettings.Mode.FULL_PAGE) == 60
+                check(new DrawerModeSettings(context).ratio(DrawerModeSettings.Mode.FULL_PAGE) == 60
                         && Math.round(preview.progress() * 100) == 0, "Accessible width changes save without altering preview progress");
             }
             onMain(test, activity::onBackPressed); test.waitForIdleSync();
             check(activity.isFinishing() && !settingsPage.isFinishing(), "Back returns to the existing parent settings page");
-            onMain(test, () -> new DrawerStyleSettings(context).saveRatio(DrawerStyleSettings.Mode.FULL_PAGE, 100));
-            Instrumentation.ActivityMonitor next = test.addMonitor(DrawerStyleSettingsActivity.class.getName(), null, false);
-            onMain(test, () -> FloatingSearchRoutes.openFromActivity(settingsPage, FloatingSearchRoutes.PAGE_DRAWER_STYLE, true));
+            onMain(test, () -> new DrawerModeSettings(context).saveRatio(DrawerModeSettings.Mode.FULL_PAGE, 100));
+            Instrumentation.ActivityMonitor next = test.addMonitor(DrawerModeSettingsActivity.class.getName(), null, false);
+            onMain(test, () -> FloatingSearchRoutes.openFromActivity(settingsPage, FloatingSearchRoutes.PAGE_DRAWER_MODE, true));
             Activity experiencePage = test.waitForMonitorWithTimeout(next, 5000); test.removeMonitor(next);
             check(experiencePage != null, "The drawer settings route remains usable after Back");
             test.waitForIdleSync(); SystemClock.sleep(100);

@@ -121,13 +121,13 @@ final class FloatingSearchView extends FrameLayout {
     private final View[] tabIndicators = new View[3];
     private MenuScroll menuSurface;
     private int drawerWidth;
-    private final DrawerStyleSettings drawerSettings;
-    private DrawerStyleSettings.Mode drawerMode;
+    private final DrawerModeSettings drawerSettings;
+    private DrawerModeSettings.Mode drawerMode;
     private final DrawerMotionController drawerMotion;
     private final DrawerMotionController.Geometry drawerGeometry = new DrawerMotionController.Geometry();
     private final GradientDrawable drawerPageBackground = new AppTheme.Shape();
-    private final android.content.SharedPreferences.OnSharedPreferenceChangeListener drawerStyleChanged =
-            (preferences, key) -> refreshDrawerStyle();
+    private final android.content.SharedPreferences.OnSharedPreferenceChangeListener drawerModeChanged =
+            (preferences, key) -> refreshDrawerMode();
     private boolean disposed;
     private boolean compactComposer;
     private int imeBottom;
@@ -355,7 +355,7 @@ final class FloatingSearchView extends FrameLayout {
         });
         drawer.setVisibility(INVISIBLE);
         addView(drawer, new FrameLayout.LayoutParams(dp(340), -1));
-        drawerSettings = new DrawerStyleSettings(context);
+        drawerSettings = new DrawerModeSettings(context);
         drawerMode = drawerSettings.mode();
         drawerMotion = new DrawerMotionController(this, new DrawerMotionController.Listener() {
             public void onProgress(float progress) { applyDrawerProgress(progress); }
@@ -365,7 +365,7 @@ final class FloatingSearchView extends FrameLayout {
                 if (!open) drawer.endSearch();
             }
         });
-        drawerSettings.observe(drawerStyleChanged);
+        drawerSettings.observe(drawerModeChanged);
         input.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             public void onTextChanged(CharSequence s, int start, int before, int count) {
@@ -1265,8 +1265,8 @@ final class FloatingSearchView extends FrameLayout {
         drawerGeometry.update(drawerMode, progress, drawerMotion.limit(), drawerWidth,
                 getResources().getDisplayMetrics().density);
         boolean visible = progress > 0 && drawerMotion.limit() > 0;
-        boolean push = drawerMode == DrawerStyleSettings.Mode.PUSH;
-        boolean sink = drawerMode != DrawerStyleSettings.Mode.FULL_PAGE;
+        boolean push = drawerMode == DrawerModeSettings.Mode.PUSH;
+        boolean sink = drawerMode != DrawerModeSettings.Mode.FULL_PAGE;
         drawer.setVisibility(visible ? VISIBLE : INVISIBLE);
         drawer.setTranslationX(drawerGeometry.menuX); drawer.setTranslationY(drawerGeometry.menuY);
         drawer.setPivotX(0); drawer.setPivotY(getHeight() / 2f - drawer.getTop());
@@ -1282,13 +1282,13 @@ final class FloatingSearchView extends FrameLayout {
         drawerPageBackground.setCornerRadius(sink ? dp(18) * drawerGeometry.fraction : 0);
         page.setClipToOutline(sink && visible);
         drawerDismiss.setVisibility(visible ? VISIBLE : GONE);
-        drawerDismiss.setTranslationX(drawerMode == DrawerStyleSettings.Mode.OVERLAY ? 0 : drawerWidth * drawerGeometry.fraction);
+        drawerDismiss.setTranslationX(drawerMode == DrawerModeSettings.Mode.OVERLAY ? 0 : drawerWidth * drawerGeometry.fraction);
         drawerDismiss.setTranslationZ(pageElevation + (push && visible ? dp(1) : 0));
         drawerDismiss.setBackgroundColor(((int) (drawerGeometry.shade * 255) << 24) | 0x020813);
         drawer.applyOpeningFraction(drawerGeometry.fraction);
     }
 
-    private void refreshDrawerStyle() {
+    private void refreshDrawerMode() {
         if (disposed) return;
         drawerMode = drawerSettings.mode();
         configureDrawerWidth(getWidth());
@@ -1437,7 +1437,7 @@ final class FloatingSearchView extends FrameLayout {
         legacyLayoutListener = null;
         legacyPreDrawListener = null;
         closeMenu(); drawerMotion.stop();
-        drawerSettings.removeObserver(drawerStyleChanged);
+        drawerSettings.removeObserver(drawerModeChanged);
         page.animate().cancel(); plus.animate().cancel();
         if (emptyView != null) emptyView.animate().cancel();
     }

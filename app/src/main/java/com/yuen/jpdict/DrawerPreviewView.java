@@ -21,7 +21,7 @@ final class DrawerPreviewView extends View {
     private final DrawerMotionController.Geometry geometry = new DrawerMotionController.Geometry();
     private final DrawerMotionController motion;
     private final boolean interactive;
-    private DrawerStyleSettings.Mode mode = DrawerStyleSettings.Mode.FULL_PAGE;
+    private DrawerModeSettings.Mode mode = DrawerModeSettings.Mode.FULL_PAGE;
     private float limit = 1, ratio = 100, travel, scale, density;
     private boolean open = true, touching;
     private Runnable modeChange;
@@ -91,7 +91,7 @@ final class DrawerPreviewView extends View {
     void setWaterfallPreview(DrawerWaterfallPreview waterfall) { this.waterfall = waterfall; invalidate(); }
     float progress() { return DrawerMotionController.clamp(motion.progress(), 0, 1) * ratio / 100f; }
 
-    void show(DrawerStyleSettings.Mode mode, int percent, boolean animate) {
+    void show(DrawerModeSettings.Mode mode, int percent, boolean animate) {
         if (animate && interactive) {
             modeChange = () -> { show(mode, percent, false); motion.snap(0); motion.animate(open, null); };
             motion.closeThen(modeChange); return;
@@ -176,13 +176,13 @@ final class DrawerPreviewView extends View {
         canvas.translate(phone.left, phone.top);
         geometry.update(mode, DrawerMotionController.clamp(motion.progress(), 0, 100 / Math.max(1, ratio)), limit, travel, density * scale);
         canvas.drawColor(AppTheme.color(AppTheme.STAGE));
-        if (mode == DrawerStyleSettings.Mode.PUSH) drawMenu(canvas);
+        if (mode == DrawerModeSettings.Mode.PUSH) drawMenu(canvas);
         drawPage(canvas);
         if (geometry.shade > 0) {
             paint.setColor(((int) (255 * geometry.shade) << 24) | 0x020813);
             canvas.drawRect(Math.max(0, geometry.pageX), 0, phone.width(), phone.height(), paint);
         }
-        if (mode != DrawerStyleSettings.Mode.PUSH) drawMenu(canvas);
+        if (mode != DrawerModeSettings.Mode.PUSH) drawMenu(canvas);
         canvas.restore();
         drawAura(canvas, true);
     }
@@ -230,17 +230,17 @@ final class DrawerPreviewView extends View {
         paint.setColor(0xffffffff);
         paint.setShader(thumbnailHome); canvas.drawRect(0, 0, width, height, paint);
         canvas.save();
-        if (mode != DrawerStyleSettings.Mode.PUSH) canvas.translate(-reveal, 0);
+        if (mode != DrawerModeSettings.Mode.PUSH) canvas.translate(-reveal, 0);
         paint.setShader(thumbnailMenu);
-        float radius = mode == DrawerStyleSettings.Mode.FULL_PAGE ? 0 : 6 * density;
-        if (mode == DrawerStyleSettings.Mode.OVERLAY) {
+        float radius = mode == DrawerModeSettings.Mode.FULL_PAGE ? 0 : 6 * density;
+        if (mode == DrawerModeSettings.Mode.OVERLAY) {
             paint.setShader(null); paint.setColor(0x4b061426);
             paint.setShadowLayer(9 * density, 4 * density, 0, 0x4b061426);
             canvas.drawRoundRect(0, 0, width, height, radius, radius, paint);
             paint.clearShadowLayer(); paint.setColor(0xffffffff); paint.setShader(thumbnailMenu);
         }
         canvas.drawRoundRect(0, 0, width, height, radius, radius, paint);
-        float left = 13 * density + (mode == DrawerStyleSettings.Mode.PUSH ? 0 : reveal);
+        float left = 13 * density + (mode == DrawerModeSettings.Mode.PUSH ? 0 : reveal);
         float available = width - left - 8 * density;
         paint.setShader(thumbnailLines);
         for (int i = 0; i < 3; i++) {
@@ -250,7 +250,7 @@ final class DrawerPreviewView extends View {
                     10 * density, 10 * density, paint);
         }
         canvas.restore();
-        if (mode == DrawerStyleSettings.Mode.PUSH) {
+        if (mode == DrawerModeSettings.Mode.PUSH) {
             float edge = width - reveal;
             paint.setShader(null); paint.setColor(0x4b061426);
             paint.setShadowLayer(9 * density, -4 * density, 0, 0x4b061426);
@@ -265,7 +265,7 @@ final class DrawerPreviewView extends View {
         canvas.save();
         canvas.translate(geometry.pageX, 0);
         canvas.scale(geometry.pageScale, geometry.pageScale, phone.width() / 2, phone.height() / 2);
-        float radius = mode == DrawerStyleSettings.Mode.FULL_PAGE ? 0 : 12 * density * geometry.fraction;
+        float radius = mode == DrawerModeSettings.Mode.FULL_PAGE ? 0 : 12 * density * geometry.fraction;
         paint.setColor(AppTheme.isDark() ? 0xff122036 : 0xffced8e5);
         canvas.drawRoundRect(-3 * density, 0, phone.width(), phone.height(), radius, radius, paint);
         paint.setColor(AppTheme.color(AppTheme.PAPER));
@@ -298,7 +298,7 @@ final class DrawerPreviewView extends View {
         canvas.clipRect(0, 0, travel, phone.height());
         paint.setColor(0xffffffff);
         paint.setShader(menuGradient);
-        float radius = mode == DrawerStyleSettings.Mode.FULL_PAGE ? 0 : 8 * density;
+        float radius = mode == DrawerModeSettings.Mode.FULL_PAGE ? 0 : 8 * density;
         canvas.drawRoundRect(0, 0, travel, phone.height(), radius, radius, paint);
         paint.setShader(null);
         if (interactive) {

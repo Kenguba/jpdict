@@ -4,7 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 /** Persist only presentation preferences; search drafts never enter this store. */
-final class DrawerStyleSettings {
+final class DrawerModeSettings {
     enum Mode {
         FULL_PAGE("full_page", "整页切换", "Full-page", "菜单整页滑入，主页同步右移，如同翻页", "整页横滑", "原版宽度"),
         OVERLAY("overlay", "覆盖展开", "Overlay", "菜单覆盖主页，背景渐暗，轻触空白关闭", "覆盖菜单", "主页静止"),
@@ -23,8 +23,22 @@ final class DrawerStyleSettings {
 
     private final SharedPreferences preferences;
 
-    DrawerStyleSettings(Context context) {
-        preferences = context.getApplicationContext().getSharedPreferences("drawer_style", Context.MODE_PRIVATE);
+    DrawerModeSettings(Context context) {
+        Context app = context.getApplicationContext();
+        preferences = app.getSharedPreferences("drawer_mode", Context.MODE_PRIVATE);
+        SharedPreferences legacy = app.getSharedPreferences("drawer_style", Context.MODE_PRIVATE);
+        if (!legacy.getAll().isEmpty()) {
+            SharedPreferences.Editor editor = preferences.edit();
+            for (java.util.Map.Entry<String, ?> entry : legacy.getAll().entrySet()) {
+                if (!preferences.contains(entry.getKey())) {
+                    Object value = entry.getValue();
+                    if (value instanceof String) editor.putString(entry.getKey(), (String) value);
+                    else if (value instanceof Integer) editor.putInt(entry.getKey(), (Integer) value);
+                }
+            }
+            editor.apply();
+            legacy.edit().clear().apply();
+        }
     }
 
     Mode mode() {
