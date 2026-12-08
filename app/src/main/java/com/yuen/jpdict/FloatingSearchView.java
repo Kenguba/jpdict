@@ -71,6 +71,7 @@ final class FloatingSearchView extends FrameLayout {
     private final Rect legacyVisibleFrame = new Rect();
     private final int[] legacyRootPosition = new int[2];
     private final FloatingSearchState state = new FloatingSearchState();
+    private final FrameLayout stage;
     private final LinearLayout page;
     private final LinearLayout header;
     private final FrameLayout body;
@@ -152,13 +153,16 @@ final class FloatingSearchView extends FrameLayout {
         setClickable(true);
         setFocusableInTouchMode(true);
         setClipChildren(false);
+        stage = new FrameLayout(context);
+        drawerPageBackground.setColor(PAPER);
+        stage.setBackground(drawerPageBackground);
+        stage.setClipChildren(false);
+        addView(stage, new FrameLayout.LayoutParams(-1, -1));
         page = new LinearLayout(context);
         page.setOrientation(LinearLayout.VERTICAL);
-        drawerPageBackground.setColor(PAPER);
-        page.setBackground(drawerPageBackground);
         page.setClipChildren(false);
         page.setClipToPadding(false);
-        addView(page, new FrameLayout.LayoutParams(-1, -1));
+        stage.addView(page, new FrameLayout.LayoutParams(-1, -1));
 
         header = new LinearLayout(context);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -313,7 +317,7 @@ final class FloatingSearchView extends FrameLayout {
         });
         // Use the reserved keyboard region below the shortcuts. IME may cover
         // this content without moving the composer when it opens or closes.
-        addView(textExplosion, new FrameLayout.LayoutParams(-1, 0));
+        stage.addView(textExplosion, new FrameLayout.LayoutParams(-1, 0));
         explosionController = new SearchTextExplosionController(context, (textPage, parts, loading) -> {
             textExplosion.show(textPage, parts, loading);
             requestLayout();
@@ -661,6 +665,7 @@ final class FloatingSearchView extends FrameLayout {
         // already resized by its OEM receives no second keyboard/nav inset.
         topInset = Math.max(0, legacyVisibleFrame.top - legacyRootPosition[1]);
         legacyViewportHeight = Math.min(getHeight(), legacyVisibleFrame.height());
+        setLegacyViewportFrame(stage);
         setLegacyViewportFrame(page);
         setLegacyViewportFrame(drawer);
         setLegacyViewportFrame(drawerDismiss);
@@ -675,15 +680,15 @@ final class FloatingSearchView extends FrameLayout {
 
     private void setLegacyViewportFrame(View child) {
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams)child.getLayoutParams();
-        int height = legacyViewportHeight;
+        int top = child == page ? 0 : topInset, height = legacyViewportHeight;
         if (child == page) {
             int full = getResources().getDisplayMetrics().heightPixels - legacyVisibleFrame.top;
             // The viewport can shrink/pan on every IME frame. Frame the composer
             // from its retained reservation; only stable height calibration moves it.
             height = Math.max(0, full - reservedKeyboardSpace(full));
         }
-        if (lp.topMargin == topInset && lp.height == height) return;
-        lp.topMargin = topInset;
+        if (lp.topMargin == top && lp.height == height) return;
+        lp.topMargin = top;
         lp.height = height;
         child.setLayoutParams(lp);
     }
@@ -1273,14 +1278,12 @@ final class FloatingSearchView extends FrameLayout {
         drawer.setScaleX(drawerGeometry.menuScale); drawer.setScaleY(drawerGeometry.menuScale);
         drawer.setElevation(push ? 0 : dp(18) * drawerGeometry.fraction);
         float pageElevation = push ? dp(16) * drawerGeometry.fraction : 0;
-        page.setElevation(pageElevation); textExplosion.setTranslationZ(pageElevation);
-        page.setPivotX(getWidth() / 2f); page.setPivotY(getHeight() / 2f - page.getTop());
-        textExplosion.setPivotX(getWidth() / 2f); textExplosion.setPivotY(getHeight() / 2f - textExplosion.getTop());
-        page.setTranslationX(drawerGeometry.pageX); textExplosion.setTranslationX(drawerGeometry.pageX);
-        page.setScaleX(drawerGeometry.pageScale); page.setScaleY(drawerGeometry.pageScale);
-        textExplosion.setScaleX(drawerGeometry.pageScale); textExplosion.setScaleY(drawerGeometry.pageScale);
+        stage.setElevation(pageElevation);
+        stage.setPivotX(getWidth() / 2f); stage.setPivotY(getHeight() / 2f - stage.getTop());
+        stage.setTranslationX(drawerGeometry.pageX);
+        stage.setScaleX(drawerGeometry.pageScale); stage.setScaleY(drawerGeometry.pageScale);
         drawerPageBackground.setCornerRadius(sink ? dp(18) * drawerGeometry.fraction : 0);
-        page.setClipToOutline(sink && visible);
+        stage.setClipToOutline(sink && visible);
         drawerDismiss.setVisibility(visible ? VISIBLE : GONE);
         drawerDismiss.setTranslationX(drawerMode == DrawerModeSettings.Mode.OVERLAY ? 0 : drawerWidth * drawerGeometry.fraction);
         drawerDismiss.setTranslationZ(pageElevation + (push && visible ? dp(1) : 0));
@@ -1318,11 +1321,10 @@ final class FloatingSearchView extends FrameLayout {
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
         if (textExplosion.hasText()) {
-            FrameLayout.LayoutParams pageLp = (FrameLayout.LayoutParams)page.getLayoutParams();
-            int top = pageLp.topMargin + page.getPaddingTop()
+            int top = page.getPaddingTop()
                     + (header.getVisibility() == GONE ? 0 : header.getMeasuredHeight())
                     + body.getMeasuredHeight() + bottom.getMeasuredHeight() - bottom.getPaddingBottom();
-            int height = Math.max(0, getMeasuredHeight() - safeBottom - top);
+            int height = Math.max(0, stage.getMeasuredHeight() - safeBottom - top);
             FrameLayout.LayoutParams explosionLp = (FrameLayout.LayoutParams)textExplosion.getLayoutParams();
             explosionLp.topMargin = top; explosionLp.height = height;
             textExplosion.setVisibility(height > 0 ? VISIBLE : GONE);

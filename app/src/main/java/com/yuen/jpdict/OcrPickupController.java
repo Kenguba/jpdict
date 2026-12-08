@@ -42,7 +42,7 @@ final class OcrPickupController implements AutoCloseable {
     private long session;
     private long tapSession;
     private Rect tapBand;
-    private String tapText, tapError;
+    private String tapText, tapError; private int[] tapBoxes;
     private float tapAimX, tapAimY;
     private long tapAt;
     private boolean tapWait, tapAuth, tapPath;
@@ -83,9 +83,10 @@ final class OcrPickupController implements AutoCloseable {
                 }
                 tapText = intent.getStringExtra("text");
                 tapError = intent.getStringExtra("error");
+                tapBoxes = intent.getIntArrayExtra("boxes");
                 if (tapWait) { tapWait = false; consumeTap(); }
                 else if (armed && tapPath && !tapFresh()) { dropTap(); startPreviewFallback(); }
-                else if (armed && tapPath) waiting = false;
+                else if (armed && tapPath) { waiting = false; main.removeCallbacks(timeout); applyTapFeedback(); }
                 return;
             }
             if (!armed || inSession != session) return;
@@ -250,7 +251,7 @@ final class OcrPickupController implements AutoCloseable {
                 boolean flipped = pointer.trackDrag(x, y, start.height(), screen.heightPixels, density);
                 int top = Math.round(pointer.clampBubbleTop(y, start.height(), screen.heightPixels, density));
                 updateAim(host.move(x, top)); lastX = x; lastY = y;
-                if (flipped) { sweep.clear(); path.clear(); selected = null; dwell.reset(); setDwellProgress(0f); dropTap(); }
+                if (flipped) { sweep.clear(); path.clear(); selected = null; dwell.reset(); setDwellProgress(0f); if (armed && tapPath) startPreviewFallback(); else dropTap(); }
                 showOverlay();
                 if (armed && tapPath && !tapCoversAim()) startPreviewFallback();
                 else if (!armed && tapBand != null && !tapCoversAim()) dropTap();
@@ -309,7 +310,7 @@ final class OcrPickupController implements AutoCloseable {
                         } else host.tap();
                         pointer.reset();
                         if (overlay != null) overlay.attachPointer();
-                        if (!armed) hideOverlay();
+                        if (!armed) { dropTap(); hideOverlay(); }
                         return true;
                     case MotionEvent.ACTION_CANCEL:
                         main.removeCallbacks(hold); main.removeCallbacks(dwellTick); pressed = null;
@@ -333,14 +334,15 @@ final class OcrPickupController implements AutoCloseable {
         setDwellProgress(0f);
         sweep.clear(); regions.clear(); selected = null;
         path.clear();
-        if (path.isEmpty()) recordPoint();
+        recordPoint();
         showOverlay();
         session = SystemClock.elapsedRealtimeNanos();
         // Fresh speculative read keyed to this aim: reuse it, skip the preview.
         if (!immediatelyRelease && tapFresh() && tapCoversAim()) {
             session = tapSession; tapPath = true;
             waiting = tapText == null && tapError == null;
-            main.removeCallbacks(timeout); main.postDelayed(timeout, OCR_TIMEOUT_MS);
+            main.removeCallbacks(timeout);
+            if (waiting) main.postDelayed(timeout, OCR_TIMEOUT_MS); else applyTapFeedback();
             return;
         }
         if (tapBand != null) dropTap();
@@ -499,7 +501,14 @@ final class OcrPickupController implements AutoCloseable {
         if (tapSession != 0 && tapText == null && tapError == null)
             context.startService(new Intent(context, MainActivity.ScreenCaptureService.class)
                     .setAction(MainActivity.ScreenCaptureService.ACT_OCR_CANCEL).putExtra("session", tapSession));
-        tapSession = 0; tapBand = null; tapText = tapError = null; tapWait = tapPath = false; tapAt = 0;
+        tapSession = 0; tapBand = null; tapText = tapError = null; tapBoxes = null; tapWait = tapPath = false; tapAt = 0;
+    }
+    private void applyTapFeedback() {
+        if (tapError != null || tapText == null || tapBoxes == null || tapBoxes.length < 4) return;
+        captureVisible = true; sweep.clear();
+        for (int i = 0; i + 3 < tapBoxes.length; i += 4)
+            sweep.picked.add(new MultilingualOcrRecognizer.Region(tapText, new Rect(tapBoxes[i], tapBoxes[i + 1], tapBoxes[i + 2], tapBoxes[i + 3])));
+        selected = sweep.combined(); if (overlay != null) overlay.invalidate();
     }
     private void consumeTap() {
         if (!tapFresh()) { dropTap(); startPreviewFallback(); return; }
@@ -512,7 +521,7 @@ final class OcrPickupController implements AutoCloseable {
     /** The user turned a dwell-tap into a sweep after all: abandon the band
      * result and run the full-screen preview for this session. */
     private void startPreviewFallback() {
-        tapPath = false; dropTap();
+        tapPath = false; dropTap(); captureVisible = false; sweep.clear(); selected = null;
         // Fresh session: a shared id lets the tap's late callback impersonate this preview.
         session = SystemClock.elapsedRealtimeNanos();
         waiting = true;

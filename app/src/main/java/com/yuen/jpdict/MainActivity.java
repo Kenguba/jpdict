@@ -393,7 +393,6 @@ public class MainActivity extends Activity {
         OcrLanguageSettings.Language previewLanguage;
         OcrPickupMode previewMode=OcrPickupMode.WORD;
         final Handler captureMain=new Handler(Looper.getMainLooper());
-        final Set<Long> retiredPreviewOperations=new HashSet<>();
         final ExecutorService phraseQueries=Executors.newSingleThreadExecutor(r->new Thread(r,"jpdict-phrase"));
         static final Set<Long> RETIRED_PREVIEW_TASKS=new HashSet<>();
         final Runnable previewWatchdog=()->timeoutPreviewOperation(previewWatchdogSession);
@@ -529,13 +528,13 @@ public class MainActivity extends Activity {
                 if(!previewInFlight)captureMain.post(this::runPendingPreview);
                 return;
             }
-            final Rect target=tap?(Rect)operationRequest.getParcelableExtra("target"):null;
-            if(tap){
-                previewSession=session;
-                if(target==null || target.isEmpty()){sendRefined(session,null,"取词区域无效",null);return;}
-            }
             if(previewSession!=session){previewSession=0;
                 if(previewFrame!=null){previewFrame.close();previewFrame=null;}}
+            final Rect target=tap?(Rect)operationRequest.getParcelableExtra("target"):null;
+            if(tap){
+                if(target==null || target.isEmpty()){reportOcrFailure(operationRequest,"取词区域无效");return;}
+                previewSession=session;
+            }
             if(!captureAlive()||captureFrames.missingFrame()){requireProjection(operationRequest);return;}
             final int rx=region?operationRequest.getIntExtra("x",0):0;
             final int ry=region?operationRequest.getIntExtra("y",0):0;
@@ -570,13 +569,13 @@ public class MainActivity extends Activity {
                     }
                     if(source!=captureFrames){
                         if(bitmap!=null)bitmap.recycle();
-                        if(tap)sendRefined(session,null,"屏幕画面已变化，请重新取词",null);
+                        if(tap)sendRefined(session,null,"屏幕画面已变化，请重新取词");
                         else captureFailed(preview,region,session,operation,"屏幕画面已变化，请重新取词");return;
                     }
                     if(bitmap==null){
                         if(retryable && ++attempts<(tap?15:(source.hasFrame?25:15))){captureMain.postDelayed(this,80);return;}
                         if(error==null||!source.hasFrame){finishPreviewOperation(operation);requireProjection(operationRequest);return;}
-                        if(tap){sendRefined(session,null,retryable?"屏幕帧暂时不可用，请稍后重试":"截图失败："+error.getMessage(),null);return;}
+                        if(tap){sendRefined(session,null,retryable?"屏幕帧暂时不可用，请稍后重试":"截图失败："+error.getMessage());return;}
                         captureFailed(preview,region,session,operation,retryable?"屏幕帧暂时不可用，请稍后重试":"截图失败："+error.getMessage());
                         return;
                     }
@@ -584,13 +583,13 @@ public class MainActivity extends Activity {
                         runSelection(bitmap,new Rect(0,0,bitmap.getWidth(),bitmap.getHeight()),
                                 operationRequest.getFloatExtra("aim_x",0)-target.left,
                                 operationRequest.getFloatExtra("aim_y",0)-target.top,
-                                operationRequest.getFloatExtra("tolerance",0),session,null,null,"准星附近没有文字，请重新对准");
+                                operationRequest.getFloatExtra("tolerance",0),session,null,null,"准星附近没有文字，请重新对准",target.left,target.top);
                     }else if(preview){
                         sendBroadcast(new Intent(ACTION_PREVIEW_FRAME).setPackage(getPackageName()).putExtra("session",session));
                         recognizePreview(bitmap,session);
                     }else recognize(bitmap,region,operation);
                 });}catch(RuntimeException error){
-                    if(tap)sendRefined(session,null,"截图失败："+error.getMessage(),null);
+                    if(tap)sendRefined(session,null,"截图失败："+error.getMessage());
                     else captureFailed(preview,region,session,operation,"截图失败："+error.getMessage());
                 }
                 }
@@ -598,10 +597,10 @@ public class MainActivity extends Activity {
         }
         /** Selection read for the tap band (frame == null) and refinement. */
         void runSelection(Bitmap bitmap,Rect target,float x,float y,float tolerance,long session,
-                MultilingualOcrRecognizer.Region seed,OcrPreviewFrame frame,String emptyError){
+                MultilingualOcrRecognizer.Region seed,OcrPreviewFrame frame,String emptyError,int ox,int oy){
             if(ocrRecognizer==null){
                 releaseSelectionFrame(bitmap,frame);
-                sendRefined(session,null,"OCR 识别器尚未就绪",null);
+                sendRefined(session,null,"OCR 识别器尚未就绪");
                 return;
             }
             modelOperation=session;
@@ -609,14 +608,15 @@ public class MainActivity extends Activity {
             final OcrLanguageSettings.Language requestLanguage=previewLanguage;
             ocrRecognizer.recognizeSelection(bitmap,target,seed,x,y,tolerance,requestLanguage,
                     requestMode==OcrPickupMode.SENTENCE,new MultilingualOcrRecognizer.SelectionCallback(){
-                        public void onSuccess(String text,String phrase){
+                        public void onSuccess(String text,MultilingualOcrRecognizer.Region phrase,Rect box){
                             try{
                                 String cleaned=requestLanguage==OcrLanguageSettings.Language.ENGLISH?OcrPickupMode.ENGLISH.clean(text):requestMode.clean(text);
-                                sendRefined(session,cleaned,cleaned.isEmpty()?emptyError:null,phrase);
+                                sendRefined(session,cleaned,cleaned.isEmpty()?emptyError:null,phrase,box==null?null:packBoxes(Collections.singletonList(box),ox,oy),ox,oy);
                             }finally{releaseSelectionFrame(bitmap,frame);}
                         }
                         public void onFailure(Exception failure){
-                            try{sendRefined(session,null,failure.getMessage(),null);}finally{releaseSelectionFrame(bitmap,frame);}
+                            String msg=failure==null||failure.getMessage()==null?"识别失败":failure.getMessage();
+                            try{sendRefined(session,null,msg);}finally{releaseSelectionFrame(bitmap,frame);}
                         }
                     });
         }
@@ -645,7 +645,6 @@ public class MainActivity extends Activity {
             captureOnce(next);
         }
         void finishPreviewOperation(long session){
-            retiredPreviewOperations.remove(session);
             synchronized(RETIRED_PREVIEW_TASKS){RETIRED_PREVIEW_TASKS.remove(session);}
             if(!previewInFlight || session!=previewOperation)return;
             captureMain.removeCallbacks(previewWatchdog);
@@ -677,7 +676,6 @@ public class MainActivity extends Activity {
             boolean submitted=modelOperation==session;
             modelOperation=0;
             if(submitted){
-                retiredPreviewOperations.add(session);
                 synchronized(RETIRED_PREVIEW_TASKS){RETIRED_PREVIEW_TASKS.add(session);}
             }
 
@@ -759,52 +757,63 @@ public class MainActivity extends Activity {
                         if(!bounds.isEmpty() && target.contains(bounds))seed.selectedBounds.add(bounds);
                     }
             }
-            runSelection(bitmap,target,request.getFloatExtra("aim_x",0),request.getFloatExtra("aim_y",0),request.getFloatExtra("tolerance",0),session,seed,frame,"准星附近没有拉丁字母单词，请重新对准");
+            runSelection(bitmap,target,request.getFloatExtra("aim_x",0),request.getFloatExtra("aim_y",0),request.getFloatExtra("tolerance",0),session,seed,frame,"准星附近没有拉丁字母单词，请重新对准",0,0);
         }
-        void sendRefined(long session,String text,String error){ sendRefined(session,text,error,null); }
-        void sendRefined(long session,String text,String error,String phrase){
+        void sendRefined(long session,String text,String error){ sendRefined(session,text,error,null,null,0,0); }
+        void sendRefined(long session,String text,String error,MultilingualOcrRecognizer.Region phrase,int[] box,int ox,int oy){
             finishPreviewOperation(session);
             if(session!=previewSession)return;
-            if(error!=null || text==null || phrase==null || phrase.equals(text)){
-                broadcastRefined(session,text,error);
+            if(error!=null || text==null || phrase==null || phrase.text.equals(text)){
+                broadcastRefined(session,text,error,box);
                 return;
             }
-            // Own thread, never the install queue (it reloads storage).
             try{
                 phraseQueries.execute(()->{
-                    String chosen=resolvePhrase(text,phrase);
-                    captureMain.post(()->{ if(session==previewSession) broadcastRefined(session,chosen,null); });
+                    int[][] mb={box};
+                    String chosen=resolvePhrase(text,phrase,ox,oy,mb);
+                    captureMain.post(()->{ if(session==previewSession) broadcastRefined(session,chosen,null,mb[0]); });
                 });
             }catch(RejectedExecutionException full){
-                broadcastRefined(session,text,error);
+                broadcastRefined(session,text,error,box);
             }
         }
-        void broadcastRefined(long session,String text,String error){
+        void broadcastRefined(long session,String text,String error,int[] boxes){
             Intent out=new Intent(ACTION_PREVIEW).setPackage(getPackageName()).putExtra("session",session).putExtra("refined",true);
             if(text!=null)out.putExtra("text",text);if(error!=null)out.putExtra("error",error);
+            if(boxes!=null)out.putExtra("boxes",boxes);
             sendBroadcast(out);
         }
+        static int[] packBoxes(List<Rect> rs,int ox,int oy){
+            if(rs==null||rs.isEmpty())return null;
+            int[] b=new int[rs.size()*4];
+            for(int i=0;i<rs.size();i++){Rect r=rs.get(i);b[i*4]=r.left+ox;b[i*4+1]=r.top+oy;b[i*4+2]=r.right+ox;b[i*4+3]=r.bottom+oy;}
+            return b;
+        }
         /** Longest verified candidate containing the picked word wins; else the word. */
-        String resolvePhrase(String text,String phrase){
-            String[] words=phrase.split(" ");
+        String resolvePhrase(String text,MultilingualOcrRecognizer.Region phrase,int ox,int oy,int[][] mb){
+            String[] words=phrase.text.split(" ");
             if(words.length<2)return text;
-            LinkedHashSet<String> candidates=new LinkedHashSet<>();
-            for(int at=0;at<words.length;at++){
-                if(!words[at].equals(text))continue;
-                for(int len=words.length;len>=2;len--)
+            Map<String,int[]> spans=new LinkedHashMap<>();
+            for(int len=words.length;len>=2;len--)
+                for(int at=0;at<words.length;at++){
+                    if(!words[at].equals(text))continue;
                     for(int start=Math.max(0,at-len+1);start<=at && start+len<=words.length;start++){
                         StringBuilder joined=new StringBuilder();
                         for(int i=start;i<start+len;i++){ if(joined.length()>0)joined.append(' '); joined.append(words[i]); }
-                        candidates.add(joined.toString());
+                        spans.putIfAbsent(joined.toString(),new int[]{start,start+len});
                     }
-            }
-            if(candidates.isEmpty())return text;
+                }
+            if(spans.isEmpty())return text;
             try{
                 DictionaryRepository repository=DictionaryRepository.get(this);
                 repository.ensureLoaded(loadError->{});
-                Set<String> matches=repository.matchTerms(new ArrayList<>(candidates));
-                for(String candidate:candidates) if(matches.contains(candidate)) return candidate;
-            }catch(Exception ignored){ /* fall back to the picked word */ }
+                Set<String> matches=repository.matchTerms(new ArrayList<>(spans.keySet()));
+                for(Map.Entry<String,int[]> e:spans.entrySet()) if(matches.contains(e.getKey())){
+                    List<Rect> sb=phrase.selectedBounds; int[] sp=e.getValue();
+                    if(!sb.isEmpty()) mb[0]=packBoxes(sb.size()==words.length?sb.subList(sp[0],sp[1]):sb,ox,oy);
+                    return e.getKey();
+                }
+            }catch(Exception ignored){}
             return text;
         }
         void sendPreview(long session,java.util.List<MultilingualOcrRecognizer.Region> regions,String error){
@@ -939,7 +948,6 @@ public class MainActivity extends Activity {
             captureMain.removeCallbacksAndMessages(null);
             phraseQueries.shutdownNow();
             if(previewInFlight && modelOperation==previewOperation){
-                retiredPreviewOperations.add(previewOperation);
                 synchronized(RETIRED_PREVIEW_TASKS){RETIRED_PREVIEW_TASKS.add(previewOperation);}
             }
             MultilingualOcrRecognizer recognizer=ocrRecognizer;

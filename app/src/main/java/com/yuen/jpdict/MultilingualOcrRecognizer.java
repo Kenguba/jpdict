@@ -37,7 +37,7 @@ final class MultilingualOcrRecognizer implements AutoCloseable {
         void onFailure(Exception error);
     }
     interface SelectionCallback {
-        void onSuccess(String text, String phrase);
+        void onSuccess(String text, Region phrase, Rect box);
         void onFailure(Exception error);
     }
     static final class Region {
@@ -46,6 +46,7 @@ final class MultilingualOcrRecognizer implements AutoCloseable {
         final List<Symbol> symbols = new ArrayList<>();
         final List<Rect> selectedBounds = new ArrayList<>();
         float quality;
+        float confidence;
         boolean boundedRange;
         Region(String text, Rect bounds) { this.text = text; this.bounds = new Rect(bounds); }
         Region slice(int first, int last) {
@@ -103,7 +104,10 @@ final class MultilingualOcrRecognizer implements AutoCloseable {
     private boolean closed;
     /** Same-line phrase assembled by the latest selection pass. Selection work
      * is serialized on the single worker, so one slot is enough. */
-    private volatile String phraseCandidate;
+    private static final float CONFIDENCE_FLOOR = 0.75f;
+    private static final String BREAK_PUNCT = ",.;:!?，。；：！？、—…―–()[]「」『』（）・/";
+    private volatile Region phraseCandidate;
+    private volatile Rect selectedBox;
     MultilingualOcrRecognizer() {
         this(TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS),
                 TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build()),
@@ -147,9 +151,9 @@ final class MultilingualOcrRecognizer implements AutoCloseable {
     }
     void recognizeSelection(Bitmap screen, Rect target, Region seed, float x, float y, float tolerance,
             OcrLanguageSettings.Language language, boolean sentences, SelectionCallback callback) {
-        phraseCandidate = null;
+        phraseCandidate = null; selectedBox = null;
         recognizeSelection(screen, target, seed, x, y, tolerance, language, sentences, new Callback() {
-            public void onSuccess(String text) { callback.onSuccess(text, phraseCandidate); }
+            public void onSuccess(String text) { callback.onSuccess(text, phraseCandidate, selectedBox); }
             public void onFailure(Exception error) { callback.onFailure(error); }
         });
     }
@@ -170,7 +174,7 @@ final class MultilingualOcrRecognizer implements AutoCloseable {
                     Region mapped = new Region(region.text, prepared.toScreen(region.bounds));
                     for (Symbol symbol : region.symbols)
                         mapped.symbols.add(new Symbol(symbol.start, symbol.end, prepared.toScreen(symbol.bounds)));
-                    mapped.quality = region.quality; mappedRegions.add(mapped);
+                    mapped.quality = region.quality; mapped.confidence = region.confidence; mappedRegions.add(mapped);
                 }
                 // Assemble this pass before merging variants. A swept phrase
                 // may span several model elements, none of which alone covers
@@ -178,12 +182,12 @@ final class MultilingualOcrRecognizer implements AutoCloseable {
                 boolean collapse = language == OcrLanguageSettings.Language.ENGLISH && !sentences
                         && (seed == null || !seed.boundedRange);
                 Region aimWord = collapse ? OcrSweepSelection.englishWordAt(mappedRegions, x, y, tolerance)
-                        : MultilingualOcrRecognizer.regionAt(mappedRegions, x, y, tolerance);
+                        : regionAt(mappedRegions, x, y, tolerance);
                 // The single word stays the fallback; a same-line chain rides
                 // along for the lookup side to verify against the dictionaries.
                 if (!sentences && (seed == null || !seed.boundedRange)) {
                     Region chain = phraseChain(mappedRegions, aimWord);
-                    if (chain != null) phraseCandidate = chain.text;
+                    if (chain != null) phraseCandidate = chain;
                 }
                 if (collapse) mappedRegions = aimWord == null ? Collections.emptyList() : Collections.singletonList(aimWord);
                 Region candidate = selectionResult(mappedRegions, seed, x, y, tolerance);
@@ -191,7 +195,7 @@ final class MultilingualOcrRecognizer implements AutoCloseable {
                 // A first-pass candidate at least as good as the seed makes the
                 // enhanced pass redundant; weak reads still get both passes.
                 // Seedless: a 3f floor stands in for the seed.
-                next(null, candidate != null && candidate != seed
+                next(null, candidate != null && candidate != seed && candidate.confidence >= CONFIDENCE_FLOOR
                         && candidate.quality >= (seed == null ? 3f : seed.quality));
             }
             public void onFailure(Exception error) { next(error, false); }
@@ -202,12 +206,12 @@ final class MultilingualOcrRecognizer implements AutoCloseable {
             }
         });
     }
-    private static void completeSelection(List<Region> found, Region seed, float x, float y, float tolerance, Callback callback, Exception error) {
+    private void completeSelection(List<Region> found, Region seed, float x, float y, float tolerance, Callback callback, Exception error) {
         // Every variant added to found already passed selectionResult against
         // the original mask. Do not crop a validated multi-line phrase again.
         Region best = regionAt(found, x, y, tolerance);
         if (best == null) best = seed;
-        if (best != null) callback.onSuccess(best.text);
+        if (best != null) { selectedBox = best.bounds; callback.onSuccess(best.text); }
         else callback.onFailure(error != null ? error : new IllegalStateException("准星附近没有识别到文字"));
     }
     static Region selectionResult(List<Region> found, Region seed, float x, float y, float tolerance) {
@@ -215,7 +219,7 @@ final class MultilingualOcrRecognizer implements AutoCloseable {
         // during refinement. Preserve it when the model cannot supply glyphs.
         if (seed != null && seed.boundedRange) {
             if (seed.selectedBounds.isEmpty() && seed.text.indexOf('\n')>=0) return seed;
-            List<Rect> mask = seed.selectedBounds.isEmpty() ? java.util.Collections.singletonList(seed.bounds) : seed.selectedBounds;
+            List<Rect> mask = seed.selectedBounds.isEmpty() ? Collections.singletonList(seed.bounds) : seed.selectedBounds;
             List<Region> clipped = new ArrayList<>();
             OcrSweepSelection selection = new OcrSweepSelection();
             for (Region region : found) {
@@ -259,7 +263,7 @@ final class MultilingualOcrRecognizer implements AutoCloseable {
         }
         Region best = regionAt(found, x, y, tolerance);
         if (best == null) return seed;
-        if (seed != null && best != null && !best.text.equals(seed.text)
+        if (seed != null && !best.text.equals(seed.text)
                 && (!preservesSelection(seed.bounds, best.bounds)
                 || (seed.boundedRange && !preservesRangeEdges(seed.bounds, best.bounds))
                 || best.quality < seed.quality+0.05f)) best = seed;
@@ -304,12 +308,16 @@ final class MultilingualOcrRecognizer implements AutoCloseable {
         Collections.sort(line, (first, second) -> Integer.compare(first.bounds.left, second.bounds.left));
         int at = line.indexOf(anchor), lo = at, hi = at;
         float maxGap = word.bounds.height() * 0.5f;
-        while (lo > 0 && chainable(line.get(lo - 1)) && line.get(lo).bounds.left - line.get(lo - 1).bounds.right <= maxGap) lo--;
-        while (hi < line.size() - 1 && chainable(line.get(hi + 1)) && line.get(hi + 1).bounds.left - line.get(hi).bounds.right <= maxGap) hi++;
+        String atRaw = anchor.text.trim();
+        boolean stopL = !atRaw.isEmpty() && BREAK_PUNCT.indexOf(atRaw.charAt(0)) >= 0;
+        boolean stopR = !atRaw.isEmpty() && BREAK_PUNCT.indexOf(atRaw.charAt(atRaw.length() - 1)) >= 0;
+        while (!stopL && lo > 0 && chainable(line.get(lo - 1)) && line.get(lo).bounds.left - line.get(lo - 1).bounds.right <= maxGap) lo--;
+        while (!stopR && hi < line.size() - 1 && chainable(line.get(hi + 1)) && line.get(hi + 1).bounds.left - line.get(hi).bounds.right <= maxGap) hi++;
         if (lo == hi) {
             String single = OcrPickupMode.ENGLISH.clean(anchor.text);
             if (!single.contains(" ") || !single.contains(word.text)) return null;
             Region phrase = new Region(single, anchor.bounds); phrase.quality = word.quality;
+            phrase.selectedBounds.add(anchor.bounds);
             return phrase;
         }
         StringBuilder text = new StringBuilder(); Rect bounds = new Rect();
@@ -319,6 +327,7 @@ final class MultilingualOcrRecognizer implements AutoCloseable {
             bounds.union(line.get(i).bounds);
         }
         Region phrase = new Region(text.toString(), bounds); phrase.quality = word.quality;
+        for (int i = lo; i <= hi; i++) phrase.selectedBounds.add(line.get(i).bounds);
         return phrase;
     }
     private static boolean chainable(Region region) {
@@ -326,7 +335,7 @@ final class MultilingualOcrRecognizer implements AutoCloseable {
         if (cleaned.isEmpty() || cleaned.indexOf(' ') >= 0) return false;
         // clean() erases glued punctuation, so test the raw text.
         for (char c : region.text.toCharArray())
-            if (",;:!?，。；：！？、—…".indexOf(c) >= 0) return false;
+            if (BREAK_PUNCT.indexOf(c) >= 0) return false;
         return true;
     }
     private OcrLanguageSettings.Language language() {
@@ -484,6 +493,7 @@ final class MultilingualOcrRecognizer implements AutoCloseable {
         Region candidate = new Region(text, bounds);
         int letters = 0;
         for (int i = 0; i < text.length(); i++) if (Character.isLetterOrDigit(text.charAt(i))) letters++;
+        candidate.confidence = confidence;
         candidate.quality = (float)score(text, script) / Math.max(1, letters) + confidence;
         return candidate;
     }

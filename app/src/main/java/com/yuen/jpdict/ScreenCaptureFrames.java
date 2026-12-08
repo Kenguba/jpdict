@@ -21,7 +21,6 @@ final class ScreenCaptureFrames implements AutoCloseable {
     volatile boolean hasFrame;
     /** Serving instance; liveness from its frame state, not frame age. */
     private static volatile ScreenCaptureFrames active;
-    private static volatile long lastFrameAt;
     static boolean liveFrame() {
         ScreenCaptureFrames current = active;
         return current != null && !current.missingFrame();
@@ -49,7 +48,6 @@ final class ScreenCaptureFrames implements AutoCloseable {
             if (latest != null) latest.close();
             latest = next;
             hasFrame = true;
-            lastFrameAt = android.os.SystemClock.uptimeMillis();
         } catch (RuntimeException error) {
             failure = error;
         }
@@ -99,7 +97,7 @@ final class ScreenCaptureFrames implements AutoCloseable {
     @Override public void close() {
         if (closed) return;
         closed = true;
-        if (active == this) { active = null; lastFrameAt = 0; }
+        if (active == this) active = null;
         // Closing an ImageReader also invalidates acquired Images. Queue disposal
         // behind any copy rather than blocking the UI or racing its native buffer.
         worker.post(() -> {
