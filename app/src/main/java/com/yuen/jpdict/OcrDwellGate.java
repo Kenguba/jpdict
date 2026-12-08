@@ -10,7 +10,7 @@ package com.yuen.jpdict;
  * while banking, or -1 while moving/confirming/frozen (never pre-arm timer).
  */
 final class OcrDwellGate {
-    static final long DELAY_MS = 700;
+    static final long DELAY_MS = 250;
     private static final long BUCKET_MS = 100, SETTLE_MS = 100, MAX_DT_MS = 150;
     private final float innerSq, outerSq, still, flick;
     private float ax, ay, px, py, cx, cy;
