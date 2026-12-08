@@ -62,10 +62,10 @@ public final class BubbleAppearanceRenderer {
         BubblePaintRenderer.draw(canvas,local,c.backgroundPaint,owner,"background");
         if (c.style==FloatingBubbleAppearance.STYLE_IMAGE) {
             drawImage(canvas,context,c,local);
-        } else if (c.legacyVisual || c.style==FloatingBubbleAppearance.STYLE_DEFAULT) {
-            drawLegacy(canvas,context,c,local,owner);
+        } else if (c.legacyVisual && c.style!=FloatingBubbleAppearance.STYLE_DEFAULT) {
+            drawLegacy(canvas,c,local,owner);
         } else if (c.style==FloatingBubbleAppearance.STYLE_CUSTOM) {
-            drawText(canvas,displayText(c),c.iconPaint,local,owner,false);
+            drawText(canvas,displayText(c),c.iconPaint,local,owner,c.iconSizePercent);
         } else {
             float ratio=c.icon==FloatingBubbleAppearance.ICON_SCAN?19f/48:25f/48;
             float size=Math.min(local.width(),local.height())*ratio;
@@ -139,26 +139,21 @@ public final class BubbleAppearanceRenderer {
         }
         canvas.restore();
     }
-    private static void drawText(Canvas canvas,String text,FloatingBubbleAppearance.ColorConfig color,RectF bounds,View owner,boolean legacy) {
+    private static void drawText(Canvas canvas,String text,FloatingBubbleAppearance.ColorConfig color,RectF bounds,View owner,int percent) {
         Paint p=new Paint(Paint.ANTI_ALIAS_FLAG); p.setTypeface(Typeface.DEFAULT_BOLD); p.setTextAlign(Paint.Align.CENTER);
         int count=text.codePointCount(0,text.length());
-        p.setTextSize(legacy?(count>2?17:22)*bounds.width()/54:bounds.width()*14/48f);
+        p.setTextSize(percent==0?(count>2?17:22)*bounds.width()/54:bounds.width()*14/48f*percent/100);
         BubblePaintRenderer.configure(p,bounds,color,owner,"icon"); Paint.FontMetrics metrics=p.getFontMetrics();
         canvas.drawText(text,bounds.centerX(),bounds.centerY()-(metrics.ascent+metrics.descent)/2,p);
     }
-    private static void drawLegacy(Canvas canvas,Context context,FloatingBubbleAppearance.Config c,RectF bounds,View owner) {
+    private static void drawLegacy(Canvas canvas,FloatingBubbleAppearance.Config c,RectF bounds,View owner) {
         if (c.style==FloatingBubbleAppearance.STYLE_SEARCH) {
             canvas.save(); float size=bounds.width()*.5f; canvas.translate(bounds.centerX()-size/2,bounds.centerY()-size/2); canvas.scale(size/24,size/24);
             Paint p=new Paint(Paint.ANTI_ALIAS_FLAG); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.8f); p.setStrokeCap(Paint.Cap.ROUND);
             BubblePaintRenderer.configure(p,new RectF(0,0,24,24),c.iconPaint,owner,"icon");
             canvas.drawCircle(10,10,6.5f,p); canvas.drawLine(15,15,21,21,p); canvas.restore(); return;
         }
-        drawText(canvas,c.style==FloatingBubbleAppearance.STYLE_CUSTOM?c.text:"あ",c.iconPaint,bounds,owner,true);
-        if (c.style!=FloatingBubbleAppearance.STYLE_CUSTOM) {
-            Drawable mark=context.getDrawable(android.R.drawable.ic_menu_search).mutate(); mark.setTint(0xffffffff);
-            float scale=bounds.width()/54; int right=Math.round(bounds.right-4*scale),bottom=Math.round(bounds.bottom-4*scale),size=Math.round(18*scale);
-            mark.setBounds(right-size,bottom-size,right,bottom); mark.draw(canvas);
-        }
+        drawText(canvas,c.text,c.iconPaint,bounds,owner,0);
     }
     static final class AppearanceDrawable extends Drawable {
         private final WeakReference<View> owner; private final FloatingBubbleAppearance.Config config; private int alpha=255;

@@ -176,7 +176,6 @@ public final class FloatingBubbleSettingsView extends LinearLayout {
         iconSize=settingLabeledSlider(iconSizeRow,"Icon 大小",100,59,32);
         iconSizeThumb=(BubbleSliderStyle.ValueThumb)iconSize.getThumb();
         LayoutParams iconSizeParams=new LayoutParams(-1,-2); iconSizeParams.topMargin=dp(7);
-        settings.addView(iconSizeRow,iconSizeParams);
         svgTools=column(); svgName=text("",10,MUTED,false); svgName.setSingleLine(true);
         svgTools.addView(svgName,new LayoutParams(-1,dp(22)));
         LinearLayout svgActions=row();
@@ -186,7 +185,7 @@ public final class FloatingBubbleSettingsView extends LinearLayout {
             b.customSvg=""; b.customSvgName=""; if(b.icon==6)b.icon=0; change(b.build());
         });
         addWeighted(svgActions,replace,30,0); addWeighted(svgActions,remove,30,6);
-        svgTools.addView(svgActions); settings.addView(svgTools);
+        svgTools.addView(svgActions);
         textFields=column();
         customText=new EditText(context); customText.setSingleLine(true); customText.setTextSize(13);
         AppTheme.text(customText, INK); AppTheme.hint(customText, MUTED); customText.setHint("输入文字");
@@ -212,9 +211,10 @@ public final class FloatingBubbleSettingsView extends LinearLayout {
             }
             @Override public void afterTextChanged(Editable s) { }
         });
-        LayoutParams textInputParams=new LayoutParams(-1,dp(42)); textInputParams.topMargin=dp(8);
+        LayoutParams textInputParams=new LayoutParams(-1,dp(42)); textInputParams.topMargin=dp(16);
         textFields.addView(customText,textInputParams); settings.addView(textFields);
-        imageFields=column(); LayoutParams imageParams=new LayoutParams(-1,-2); imageParams.topMargin=dp(12);
+        settings.addView(iconSizeRow,iconSizeParams); settings.addView(svgTools);
+        imageFields=column(); imageFields.setMinimumHeight(dp(85)); LayoutParams imageParams=new LayoutParams(-1,-2); imageParams.topMargin=dp(12);
         settings.addView(imageFields,imageParams);
         LinearLayout imageDrop=column(); imageDrop.setGravity(Gravity.CENTER);
         imageDrop.setPadding(dp(8),dp(13),dp(8),dp(13));
@@ -248,7 +248,7 @@ public final class FloatingBubbleSettingsView extends LinearLayout {
         gesture.setBackground(background(AppTheme.CARD,18));
         gesture.addView(text("悬浮按钮手势",16,INK,true),new LayoutParams(-1,dp(36)));
         addGesture("轻点","打开桌面全局搜索");
-        addGesture("拖动停留 150ms","移动按钮，指针持续显示；停留识别、折返划选，屏幕底部自动切到按钮下方，松手查词");
+        addGesture("拖动停留 250ms","移动按钮，指针持续显示；停留识别、折返划选，屏幕底部自动切到按钮下方，松手查词");
         addGesture("长按 700ms","打开方向摇杆，上方句子、右侧日语、下方英语单词；左侧切换第三方/系统并立即取词，回到中心取消");
         TextView returnAppearance=button("返回外观设置",13);
         returnAppearance.setOnClickListener(v->setGesturePage(false)); gesture.addView(returnAppearance,new LayoutParams(-1,dp(44)));
@@ -330,7 +330,7 @@ public final class FloatingBubbleSettingsView extends LinearLayout {
             ((TextView)shapeButtons[i].getChildAt(1)).setTypeface(active?Typeface.DEFAULT_BOLD:Typeface.DEFAULT);
             shapeButtons[i].getChildAt(0).invalidate();
         }
-        iconStrip.setVisibility(mode==0?VISIBLE:GONE); iconSizeRow.setVisibility(mode==0?VISIBLE:GONE);
+        iconStrip.setVisibility(mode==0?VISIBLE:GONE); iconSizeRow.setVisibility(mode==2?GONE:VISIBLE);
         svgTools.setVisibility(mode==0 && !config.customSvg.isEmpty()?VISIBLE:GONE);
         svgName.setText(config.customSvgName.isEmpty()?"已导入图标.svg":config.customSvgName);
         for(int i=0;i<7;i++) { iconButtons[i].setSelected(config.icon==i); iconButtons[i].invalidate(); }
