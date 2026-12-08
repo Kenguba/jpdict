@@ -839,34 +839,6 @@ public class FloatingService extends Service {
         openLookupHost(q, false, LOOKUP_MODE_FLOAT);
     }
 
-    private void dispatchLookupOverlay(String q, boolean returnToSearch) {
-        String value = q == null ? "" : q.trim();
-        if (value.isEmpty()) return;
-
-        markAction("INTENT_SHOW_LOOKUP_OVERLAY:" + value);
-
-        Intent i = new Intent(this, FloatingService.class)
-                .setAction(ACTION_SHOW_LOOKUP_OVERLAY)
-                .putExtra(EXTRA_LOOKUP_QUERY, value)
-                .putExtra(EXTRA_LOOKUP_MODE, LOOKUP_MODE_FLOAT)
-                .putExtra(EXTRA_RETURN_TO_SEARCH, returnToSearch);
-
-        if (returnToSearch) {
-            String returnQuery = currentSearchQuery == null || currentSearchQuery.trim().isEmpty()
-                    ? value
-                    : currentSearchQuery.trim();
-            i.putExtra(EXTRA_SEARCH_QUERY, returnQuery);
-        }
-
-        try {
-            startService(i);
-        } catch (Throwable e) {
-            recordHandledCrash("dispatchLookupOverlay", e);
-            safeToast("查词浮层打开失败：" + e.getClass().getSimpleName()
-                    + (e.getMessage() == null ? "" : " · " + e.getMessage()));
-        }
-    }
-
     private TextView lookupText(String value, float size, int color) {
         TextView t = new TextView(this);
         t.setText(value);
