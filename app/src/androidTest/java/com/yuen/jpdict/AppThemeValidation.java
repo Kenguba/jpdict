@@ -151,10 +151,10 @@ final class AppThemeValidation {
             test.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK); test.waitForIdleSync();
             main(test, () -> description(page.getWindow().getDecorView(), "深色").performClick());
         } finally { main(test, page::finish); }
-        Activity preview = test.startActivitySync(new Intent(context, DrawerStyleSettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        Activity preview = test.startActivitySync(new Intent(context, DrawerModeSettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         try {
             test.waitForIdleSync(); screenshot(test, context, "theme-drawer-dark");
-            for (DrawerStyleSettings.Mode mode : new DrawerStyleSettings.Mode[]{DrawerStyleSettings.Mode.OVERLAY, DrawerStyleSettings.Mode.PUSH}) {
+            for (DrawerModeSettings.Mode mode : new DrawerModeSettings.Mode[]{DrawerModeSettings.Mode.OVERLAY, DrawerModeSettings.Mode.PUSH}) {
                 main(test, () -> ((View[])field(preview, "cards"))[mode.ordinal()].performClick());
                 test.waitForIdleSync(); SystemClock.sleep(500);
                 screenshot(test, context, "theme-card-" + mode.key);

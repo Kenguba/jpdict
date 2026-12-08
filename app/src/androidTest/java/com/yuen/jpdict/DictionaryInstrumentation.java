@@ -62,7 +62,7 @@ public final class DictionaryInstrumentation extends Instrumentation {
                 finish(android.app.Activity.RESULT_OK, result); return;
             }
             if (drawerMode) {
-                result.putString("stream", DrawerStyleValidation.run(this));
+                result.putString("stream", DrawerModeValidation.run(this));
                 finish(android.app.Activity.RESULT_OK, result); return;
             }
             if (destinationMode) {

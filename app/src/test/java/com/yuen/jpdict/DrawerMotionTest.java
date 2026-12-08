@@ -43,7 +43,7 @@ public final class DrawerMotionTest {
             check(shown >= previous && shown < 1.05f, "Rubber band is monotonic and bounded"); previous = shown;
         }
         near(DrawerMotionController.rubber(-.4f, 1), -DrawerMotionController.rubber(.4f, 0), .000001f, "Both edges use the same resistance");
-        for (DrawerStyleSettings.Mode mode : DrawerStyleSettings.Mode.values()) {
+        for (DrawerModeSettings.Mode mode : DrawerModeSettings.Mode.values()) {
             for (float ratio : new float[] {0, .01f, .2f, .3f, .45f, .9f, 1}) {
                 float width = 356 * ratio, limit = ratio == 0 ? 0 : 1;
                 for (float opening : new float[] {0, .25f, .75f, 1}) {
@@ -55,7 +55,7 @@ public final class DrawerMotionTest {
                     near(real.menuX / 2, miniature.menuX, .0001f, "Preview has the same menu displacement");
                     near(real.pageScale, miniature.pageScale, 0, "Preview depth matches");
                     near(real.shade, .56f * real.fraction, .0001f, "Every mode dims toward the same shade");
-                    if (mode == DrawerStyleSettings.Mode.OVERLAY) near(real.pageX, 0, 0, "Overlay home stays horizontally fixed");
+                    if (mode == DrawerModeSettings.Mode.OVERLAY) near(real.pageX, 0, 0, "Overlay home stays horizontally fixed");
                     else near(real.pageX, width * progress, .0001f, "Page travel follows physical drawer width and opening progress");
                 }
             }
