@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>安卓存储落位指南</title>
+<meta name="description" content="安卓应用放资源的八个落位对照：谁看得见、卸载后还在不在、要不要授权；含 AnkiDroid 公共文件夹的老位置与新授权方式、本应用的 SDK 版本口径与删除账。">
+<style>
+  :root{
+    --bg:#ffffff; --fg:#1a1d21; --muted:#5b6470; --card:#f4f6f8;
+    --line:#dde2e8; --accent:#0B6B53; --accent-soft:#e6f2ee;
+    --code-bg:#eef1f4; --th-bg:#eef3f1;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#000000; --fg:#f2f2f4; --muted:#9a9aa0; --card:#1C1C1E;
+      --line:#38383A; --accent:#8CD5BF; --accent-soft:#14302a;
+      --code-bg:#2C2C2E; --th-bg:#1C1C1E;
+    }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;
+    line-height:1.75;font-size:16px}
+  .wrap{max-width:760px;margin:0 auto;padding:24px 18px 56px}
+  header{margin-bottom:8px}
+  h1{font-size:26px;line-height:1.35;margin:8px 0 10px}
+  h2{font-size:20px;margin:34px 0 10px;padding-top:18px;border-top:1px solid var(--line)}
+  h3{font-size:16.5px;margin:22px 0 6px}
+  p{margin:8px 0}
+  .lede{color:var(--muted)}
+  code{background:var(--code-bg);border-radius:5px;padding:1px 5px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88em;
+    overflow-wrap:anywhere}
+  ul{margin:6px 0 10px;padding-left:22px}
+  li{margin:3px 0}
+  .table-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:12px 0}
+  table{border-collapse:collapse;width:100%;min-width:640px;font-size:14px;line-height:1.55}
+  caption{text-align:left;font-weight:600;padding:6px 2px}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  thead th{background:var(--th-bg);white-space:nowrap}
+  tbody th{font-weight:600;white-space:nowrap;background:var(--card)}
+  strong{font-weight:700}
+  .rule{background:var(--accent-soft);border:1px solid var(--accent);
+    border-radius:12px;padding:14px 16px;margin-top:14px}
+  .rule p{margin:0;font-size:17px}
+  footer{margin-top:40px;color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>安卓存储落位指南</h1>
+  <p class="lede">应用要在手机上放东西——牌组、媒体、备份、缓存——安卓一共就八个落位，每个落位的「谁看得见、卸载后还在不在、要不要授权」都不一样，选错了要么用户找不到文件，要么卸载把数据带走。这份文档把八个落位一次说清，并记下本应用（AnkiDroid 系）的实际选择。</p>
+</header>
+
+<main>
+<article>
+
+<section aria-labelledby="s-table">
+  <h2 id="s-table">八个落位对照表</h2>
+  <div class="table-scroll">
+  <table>
+    <caption>八个落位一览</caption>
+    <thead>
+      <tr>
+        <th scope="col">落位</th>
+        <th scope="col">谁看得见</th>
+        <th scope="col">卸载后还在吗</th>
+        <th scope="col">要不要授权</th>
+        <th scope="col">适合放什么</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <th scope="row">1. 应用沙盒（内部存储）</th>
+        <td>只有应用自己</td>
+        <td>不在，随卸载删除</td>
+        <td>不要</td>
+        <td>数据库、账号等私密数据</td>
+      </tr>
+      <tr>
+        <th scope="row">2. 应用专属外部目录 <code>Android/data/&lt;包名&gt;/</code></th>
+        <td>插电脑能看见，手机文件管理器基本看不见</td>
+        <td>不在，随卸载删除</td>
+        <td>不要</td>
+        <td>缓存、大文件的临时落脚</td>
+      </tr>
+      <tr>
+        <th scope="row">3. 共享存储根目录公共文件夹（如 <code>AnkiDroid</code>）</th>
+        <td>用户、文件管理器、其他应用都看得见</td>
+        <td><strong>在，卸载不删</strong></td>
+        <td>新安卓要（系统文件夹授权）</td>
+        <td>牌组、备份、媒体等用户资产</td>
+      </tr>
+      <tr>
+        <th scope="row">4. 公共媒体目录（Pictures / Movies / Download）</th>
+        <td>全系统的图库、播放器都能扫到</td>
+        <td>在</td>
+        <td>走媒体库接口，不要单独授权</td>
+        <td>导出的图片、视频、音频成品</td>
+      </tr>
+      <tr>
+        <th scope="row">5. 用户自选位置（系统选择器）</th>
+        <td>取决于用户选的位置</td>
+        <td>在（位置不在应用名下）</td>
+        <td>要，用户亲手选一次，长期有效</td>
+        <td>「导出到…」「备份到…」类动作</td>
+      </tr>
+      <tr>
+        <th scope="row">6. 外置 SD 卡</th>
+        <td>同公共文件夹</td>
+        <td>在，卡能拔走带走</td>
+        <td>同 3 / 5</td>
+        <td>大容量媒体、离线备份</td>
+      </tr>
+      <tr>
+        <th scope="row">7. 云端（AnkiWeb / 自建同步服务器）</th>
+        <td>任何设备登录后可见</td>
+        <td>在，不在手机上</td>
+        <td>要账号，不要存储授权</td>
+        <td>跨设备同步、兜底备份</td>
+      </tr>
+      <tr>
+        <th scope="row">8. 打包进 APK 的资源</th>
+        <td>跟随安装包，只读</td>
+        <td>随应用走</td>
+        <td>不要</td>
+        <td>出厂自带的词库、模板等不变数据</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section aria-labelledby="s-each">
+  <h2 id="s-each">八个落位逐个说</h2>
+
+  <section aria-labelledby="s-1">
+    <h3 id="s-1">1. 应用沙盒（内部存储）</h3>
+    <ul>
+      <li>落点：手机内部存储的应用私有区（<code>/data/data/&lt;包名&gt;/files</code> 一类）</li>
+      <li>文件管理器看不见，别的 App 碰不到；卸载就全删</li>
+      <li>适合数据库、账号这类不外露的东西</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="s-2">
+    <h3 id="s-2">2. 应用专属外部目录</h3>
+    <ul>
+      <li>落点：共享存储的 <code>Android/data/&lt;包名&gt;/</code> 那一格</li>
+      <li>不用申请授权就能写；插电脑能看见；但卸载跟着删</li>
+      <li>适合缓存、大文件临时落脚，不适合存用户资产</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="s-3">
+    <h3 id="s-3">3. 共享存储根目录公共文件夹</h3>
+    <ul>
+      <li>落点：内部存储根目录的应用名文件夹，如 <code>AnkiDroid</code></li>
+      <li>用户看得见、拷得走，卸载也不删；代价是新安卓要走系统授权那一步（见下节）</li>
+      <li>牌组、备份、媒体放这里最合适，就是本应用现在的做法</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="s-4">
+    <h3 id="s-4">4. 公共媒体目录</h3>
+    <ul>
+      <li>落点：Pictures、Movies、Download 等系统目录，经媒体库（MediaStore）接口写入</li>
+      <li>全系统的图库、播放器都能扫到；适合导出的成品，不适合当工作目录</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="s-5">
+    <h3 id="s-5">5. 用户自选位置</h3>
+    <ul>
+      <li>弹系统选择器，用户指哪放哪，可以指到 SD 卡、U 盘、甚至网盘目录</li>
+      <li>授权一次长期有效；适合「导出到…」「备份到…」这类动作</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="s-6">
+    <h3 id="s-6">6. 外置 SD 卡</h3>
+    <ul>
+      <li>跟 3、5 同理，多一块物理介质，能拔走</li>
+      <li>现在新机带卡槽的少了，作为补充落位</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="s-7">
+    <h3 id="s-7">7. 云端</h3>
+    <ul>
+      <li>AnkiWeb 或自建同步服务器，不在手机上，靠同步</li>
+      <li>断网不可用，但换机不丢，是最后一道兜底</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="s-8">
+    <h3 id="s-8">8. 打包进安装包里</h3>
+    <ul>
+      <li>APK 内的资源，只读、装的时候就带着</li>
+      <li>适合出厂自带的词库、模板这类不变的东西；用户数据放不了</li>
+    </ul>
+  </section>
+</section>
+
+<section aria-labelledby="s-key">
+  <h2 id="s-key">公共文件夹的进门方式：位置没变，钥匙变了</h2>
+  <p><code>AnkiDroid</code> 文件夹站在内部存储根目录，是从最早版本沿用至今的<strong>老位置，没搬过窝</strong>。这么多年变的只是进门的方式：</p>
+  <ul>
+    <li><strong>老办法</strong>（安卓 10 以前）：应用申请 <code>WRITE_EXTERNAL_STORAGE</code> 存储权限后，用普通文件接口（File API）直接在根目录建文件夹、直来直去地读写</li>
+    <li><strong>新办法</strong>（安卓 11 以后）：系统实行分区存储（Scoped Storage），全盘通行的老权限在根目录写不进去了。应用改走<strong>系统文件夹授权</strong>：弹系统选择器（<code>ACTION_OPEN_DOCUMENT_TREE</code>），用户亲手选定这个文件夹并点允许，应用拿到一份可长期保存的 URI 授权（persistable URI permission），重启不丢，之后靠它进出</li>
+  </ul>
+  <p>为什么不搬去应用专属目录那种新地方：老用户的牌组、备份、媒体全在这个路径上，电脑版同步、各种插件也都认这个位置，一搬全乱套。所以守着老地方、换了把新钥匙。</p>
+  <p>新建的应用同理：不是不能用根目录这个位置，而是不能再自己偷偷建——必须让用户在系统选择器里亲手指出并授权。另有一条「所有文件访问」（<code>MANAGE_EXTERNAL_STORAGE</code>）超级权限，应用商店只批给文件管理器、备份工具这类应用，普通应用申请会被拒；不上架的自装包不受此限。</p>
+</section>
+
+<section aria-labelledby="s-sdk">
+  <h2 id="s-sdk">本应用的版本口径</h2>
+  <div class="table-scroll">
+  <table>
+    <caption>SDK 版本口径</caption>
+    <thead>
+      <tr><th scope="col">项</th><th scope="col">值</th><th scope="col">对应安卓</th></tr>
+    </thead>
+    <tbody>
+      <tr><th scope="row">编译 compileSdk</th><td>37</td><td>安卓 17 的工具链</td></tr>
+      <tr><th scope="row">目标 targetSdk</th><td>36</td><td>安卓 16</td></tr>
+      <tr><th scope="row">最低 minSdk</th><td>24</td><td>安卓 7.0（再老的手机装不了）</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>目标定在 36，意味着按安卓 16 的最新规矩来：老存储权限那套完全不生效，公共文件夹只能走系统文件夹授权这一条正路。</p>
+</section>
+
+<section aria-labelledby="s-del">
+  <h2 id="s-del">删除的账：卸载 ≠ 删文件夹</h2>
+  <ul>
+    <li><strong>删应用（卸载）</strong>：公共文件夹不会没——牌组、媒体、备份全留着；重装回来，重新点一次授权，就接着用原来的数据</li>
+    <li><strong>删文件夹本身</strong>：那就真没了——牌组本体、媒体文件、本地备份都在这一个文件夹里，一锅端；只剩同步到云端（AnkiWeb 或自建服务器）的那一份能救回来</li>
+  </ul>
+  <p>一句话：这个文件夹是数据的命根子，卸载随便卸，文件夹别手滑。</p>
+</section>
+
+<section aria-labelledby="s-rule">
+  <h2 id="s-rule">一句话规矩</h2>
+  <div class="rule">
+    <p><strong>私密进沙盒，给用户看的放公共文件夹，临时的放专属目录，跨设备上云。</strong></p>
+  </div>
+</section>
+
+</article>
+</main>
+
+<footer>
+  <p>本应用 AnkiDroid 系 · 安卓存储落位指南</p>
+</footer>
+
+</div>
+</body>
+</html>
