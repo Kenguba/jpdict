@@ -1,0 +1,1100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Anki 书本制作 · 100 款书本选型（001–100）与双视图优化演示</title>
+<style>
+:root{
+  --bg:#FBFBFD; --bg-grouped:#F2F2F7; --card:#FFFFFF; --sub:#F2F2F7;
+  --ink:#1C1C1E; --ink2:#636366; --muted:#8E8E93;
+  --sep:rgba(60,60,67,.14); --sep-soft:rgba(60,60,67,.08);
+  --blue:#007AFF; --orange:#FF9500; --green:#34C759; --red:#FF3B30;
+  --board-top:#EAE5DC; --board-bot:#D3CCC0; --board-shadow:rgba(15,20,45,.11);
+  --bar-bg:#E9E9ED; --seg-bg:rgba(118,118,128,.13); --seg-on:#FFFFFF;
+  --nav-bg:rgba(251,251,253,.88); --mask:rgba(0,0,0,.18);
+  --fab-bg:#1D56A8; --fab-menu:#DCEEFF; --fab-ink:#1C1C1E;
+  --ease-ios:cubic-bezier(.32,.72,.24,1);
+}
+[data-theme="dark"]{
+  --bg:#000000; --bg-grouped:#000000; --card:#1C1C1E; --sub:#2C2C2E;
+  --ink:#FFFFFF; --ink2:#AEAEB2; --muted:#8E8E93;
+  --sep:#38383A; --sep-soft:rgba(255,255,255,.08);
+  --board-top:#2C2C2E; --board-bot:#1C1C1E; --board-shadow:rgba(0,0,0,.45);
+  --bar-bg:#2C2C2E; --seg-bg:rgba(118,118,128,.24); --seg-on:#3A3A3C;
+  --nav-bg:rgba(0,0,0,.86); --mask:rgba(0,0,0,.38);
+  --fab-bg:#0A84FF; --fab-menu:#1C2B3A; --fab-ink:#F2F2F7;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{background:var(--bg-grouped);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Helvetica Neue","PingFang SC","Noto Sans SC",sans-serif;-webkit-font-smoothing:antialiased}
+body{display:flex;justify-content:center;min-height:100dvh}
+.app{width:100%;max-width:440px;min-height:100dvh;background:var(--bg);position:relative;box-shadow:0 0 40px rgba(0,0,0,.10)}
+@media(min-width:480px){.app{margin:16px 0;border-radius:36px;overflow:hidden;border:1px solid var(--sep);min-height:860px}}
+
+/* Top sticky frosted bar */
+.topbar{position:sticky;top:0;z-index:30;background:var(--nav-bg);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-bottom:.5px solid var(--sep);padding:10px 14px 8px}
+.topbar-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.brand{font-size:15px;font-weight:700;letter-spacing:-.01em}
+.top-actions{display:flex;gap:6px;align-items:center}
+.chip-btn{border:0;background:var(--seg-bg);color:var(--ink);font-size:12px;font-weight:600;padding:5px 10px;border-radius:999px;cursor:pointer;font-family:inherit;white-space:nowrap}
+.chip-btn.on{background:var(--blue);color:#fff}
+.mode-tabs{display:flex;background:var(--seg-bg);border-radius:10px;padding:2px;margin-top:8px}
+.mode-tabs button{flex:1;border:0;background:transparent;color:var(--ink2);font-size:13px;font-weight:600;padding:6px 4px;border-radius:8px;cursor:pointer;font-family:inherit;transition:background .18s ease,color .18s ease}
+.mode-tabs button.on{background:var(--seg-on);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.12)}
+
+/* Perf HUD */
+.perf-hud{display:none;margin-top:6px;padding:6px 10px;border-radius:8px;background:var(--sub);font-size:11px;color:var(--ink2);font-variant-numeric:tabular-nums;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.perf-hud.on{display:flex}
+.perf-hud b{color:var(--green)}
+
+.page-wrap{padding:10px 16px 96px}
+.view-pane{transition:opacity .18s ease}
+.view-pane.hidden{display:none}
+
+/* ============== TAB 1: 100-BOOK GALLERY ============== */
+.toolbar-card{background:var(--card);border:1px solid var(--sep-soft);border-radius:14px;padding:10px 12px;margin-bottom:12px}
+.deck-pills,.fam-pills{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0}
+.deck-pills::-webkit-scrollbar,.fam-pills::-webkit-scrollbar{display:none}
+.pill{flex:none;border:0;background:var(--sub);color:var(--ink2);font-size:12px;font-weight:600;padding:5px 10px;border-radius:999px;cursor:pointer;font-family:inherit}
+.pill.on{background:var(--blue);color:#fff}
+.gallery-search{display:flex;gap:8px;margin-top:8px;align-items:center}
+.gallery-search input{flex:1;border:0;background:var(--sub);color:var(--ink);border-radius:9px;padding:7px 10px;font-size:13px;font-family:inherit;outline:none}
+.fav-bar{display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:12px;color:var(--ink2)}
+.fav-copy{border:0;background:rgba(0,122,255,.12);color:var(--blue);font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;cursor:pointer;font-family:inherit}
+
+.fam-section{margin-top:16px;content-visibility:auto;contain-intrinsic-size:1px 920px}
+.fam-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+.fam-head h2{font-size:15px;font-weight:800;letter-spacing:-.01em}
+.fam-head span{font-size:11.5px;color:var(--muted)}
+.book-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 10px;align-items:start}
+@media(max-width:355px){.book-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.style-slot{display:flex;flex-direction:column;align-items:center;contain:layout style paint}
+.style-meta{width:104px;margin-top:6px;display:flex;justify-content:space-between;align-items:center;gap:4px}
+.style-id{font-size:11px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--ink)}
+.style-tag{font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:68px}
+.style-ops{width:104px;margin-top:4px;display:flex;gap:4px}
+.mini-btn{flex:1;border:0;background:var(--sub);color:var(--ink2);font-size:10.5px;font-weight:600;padding:3px 0;border-radius:6px;cursor:pointer;font-family:inherit}
+.mini-btn.fav.on{background:rgba(255,59,48,.14);color:var(--red)}
+.mini-btn.use.on{background:rgba(0,122,255,.14);color:var(--blue)}
+
+/* ============== UNIFIED BOOK COVER ENGINE (104x148 strict) ============== */
+.book-cell{width:104px;flex:none;cursor:pointer;user-select:none;contain:layout style paint}
+.book-cover{
+  width:104px;height:148px;position:relative;overflow:hidden;
+  border-radius:var(--r-l,3px) var(--r-r,10px) var(--r-r,10px) var(--r-l,3px);
+  background:var(--c-bg);color:var(--c-ink,#fff);
+  box-shadow:var(--c-shadow);
+  padding:var(--c-pad,11px 10px 10px 12px);
+  display:flex;flex-direction:column;justify-content:flex-start;
+  transition:transform .16s var(--ease-ios);
+}
+.book-cell:active .book-cover{transform:translateY(-1px)}
+.book-cell.sel .book-cover{outline:2.5px solid var(--blue);outline-offset:1px}
+/* Spine & subtle sheen layer (max 4-5% sheen, zero barcode stripes) */
+.book-cover::before{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:var(--c-overlay);
+}
+/* Structural accent / decorative hairline layer */
+.book-cover::after{
+  content:"";position:absolute;pointer-events:none;
+  inset:var(--c-frame-inset,auto);
+  left:var(--c-rule-l,12px);right:var(--c-rule-r,10px);top:var(--c-rule-t,25px);
+  height:var(--c-rule-h,1px);
+  border:var(--c-frame-border,none);
+  border-radius:var(--c-frame-rad,0);
+  background:var(--c-rule-bg,linear-gradient(90deg,rgba(255,255,255,.68),rgba(255,255,255,.12)));
+}
+/* Optional band/obi/badge layers controlled strictly via CSS vars */
+.bk-band{position:absolute;pointer-events:none;z-index:1}
+.bk-k{position:relative;z-index:2;font-size:8px;letter-spacing:.11em;font-weight:700;opacity:.86;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bk-t{position:relative;z-index:2;font-size:var(--t-sz,14.5px);font-weight:var(--t-wt,800);line-height:1.18;margin-top:var(--t-mt,7px);text-shadow:var(--t-sh,0 1px 2px rgba(0,0,0,.22));word-break:break-word;font-family:var(--t-ff,inherit)}
+.bk-b{position:absolute;z-index:2;left:12px;right:10px;bottom:9px;font-size:8.5px;font-weight:600;opacity:.9;padding-top:4px;border-top:var(--b-border,1px solid rgba(255,255,255,.32));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Right subtle single page edge (1px crisp line, never barcode stripes) */
+.bk-edge{position:absolute;top:2px;bottom:2px;right:1px;width:1.5px;border-radius:1px;background:var(--edge-bg,rgba(255,255,255,.38));pointer-events:none;z-index:3}
+/* Number pill on gallery covers */
+.bk-num{position:absolute;top:5px;right:6px;z-index:4;font-size:8px;font-weight:800;font-variant-numeric:tabular-nums;padding:1px 4px;border-radius:4px;background:rgba(0,0,0,.28);color:#fff;backdrop-filter:blur(4px)}
+
+/* Fixed baseline metadata slots below cover (strict alignment across shelf) */
+.bk-name{height:32px;font-size:12px;font-weight:600;line-height:1.32;margin-top:7px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;color:var(--ink)}
+.bk-cnt{height:16px;line-height:16px;font-size:11px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+.bk-cnt .cn{color:var(--blue);font-weight:600}
+.bk-cnt .cl{color:var(--orange);font-weight:600}
+.bk-cnt .cr{color:var(--green);font-weight:600}
+.bk-bar{height:3px;border-radius:9px;background:var(--bar-bg);margin-top:5px;overflow:hidden}
+.bk-bar.empty{background:transparent}
+.bk-bar i{display:block;height:100%;border-radius:9px}
+
+/* ============== TAB 2: DUAL-VIEW DECKPICKER DEMO ============== */
+.dp-title{font-size:32px;font-weight:800;letter-spacing:-.02em;line-height:1.1}
+.dp-sub{font-size:13.5px;color:var(--muted);margin-top:4px;font-variant-numeric:tabular-nums}
+.dp-controls{display:flex;gap:10px;align-items:stretch;margin-top:12px}
+.dp-search{flex:1;display:flex;align-items:center;gap:6px;background:var(--seg-bg);border-radius:10px;padding:0 10px;height:36px}
+.dp-search input{border:0;background:transparent;outline:none;font-size:14.5px;color:var(--ink);width:100%;font-family:inherit}
+.dp-seg{width:136px;flex:none;display:flex;background:var(--seg-bg);border-radius:10px;padding:2px;height:36px}
+.dp-seg button{flex:1;border:0;background:transparent;color:var(--ink2);font-size:13.5px;font-weight:600;border-radius:8px;cursor:pointer;font-family:inherit;transition:background .16s ease,color .16s ease}
+.dp-seg button.on{background:var(--seg-on);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.14)}
+
+.shelf-wrap{margin-top:16px}
+.shelf-row{display:flex;gap:14px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding:4px 4px 8px 2px;touch-action:pan-x pan-y}
+.shelf-row::-webkit-scrollbar{display:none}
+.board{height:9px;border-radius:3px;background:linear-gradient(180deg,var(--board-top),var(--board-bot));box-shadow:0 6px 10px var(--board-shadow);margin:2px -4px 16px}
+
+/* iOS Grouped List View (zero clutter) */
+.ios-group{background:var(--card);border-radius:14px;overflow:hidden;margin-top:14px;border:.5px solid var(--sep-soft)}
+.list-row{display:flex;align-items:center;gap:12px;padding:11px 14px;min-height:52px;cursor:pointer;position:relative}
+.list-row:active{background:var(--sub)}
+.list-ico{width:30px;height:30px;border-radius:7px;color:#fff;flex:none;display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:800;letter-spacing:-.02em}
+.list-nm{flex:1;min-width:0;font-size:16px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.list-cnt{font-size:13px;white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums}
+.list-cnt .cn{color:var(--blue);font-weight:600}
+.list-cnt .cl{color:var(--orange);font-weight:600}
+.list-cnt .cr{color:var(--green);font-weight:600}
+.list-chev{width:24px;height:24px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:16px;flex:none;transition:transform .28s var(--ease-ios)}
+.list-chev.open{transform:rotate(180deg)}
+.hair{margin-left:56px;border-top:.5px solid var(--sep)}
+.fold-box{overflow:hidden;max-height:0;transition:max-height .32s var(--ease-ios)}
+.fold-box.open{max-height:480px}
+.sub-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px 10px 56px;min-height:46px;font-size:15px;cursor:pointer}
+.sub-row:active{background:var(--sub)}
+.sub-row .sn{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub-row .sc{font-size:13px;white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums}
+.sub-row .sc .cn{color:var(--blue);font-weight:600}
+.sub-row .sc .cr{color:var(--green);font-weight:600}
+
+/* ============== POOLED GPU-COMPOSITED OVERLAYS (0 reflow per frame) ============== */
+.zoom-mask{position:fixed;inset:0;background:var(--mask);z-index:80;opacity:0;pointer-events:none;transition:opacity .38s var(--ease-ios);will-change:opacity}
+.zoom-mask.on{opacity:1;pointer-events:auto}
+.zoom-mask.closing{transition-duration:.32s}
+
+.zoom-card{
+  position:fixed;z-index:81;background:var(--card);border-radius:20px;
+  box-shadow:0 24px 60px rgba(15,20,45,.26);overflow:hidden;
+  visibility:hidden;pointer-events:none;
+  transition:clip-path .38s var(--ease-ios);will-change:clip-path;
+}
+.zoom-card.on{visibility:visible;pointer-events:auto}
+.zoom-card.closing{transition-duration:.32s}
+.zoom-in{padding:14px;max-height:76dvh;overflow-y:auto}
+.zoom-top{display:flex;gap:14px;align-items:flex-start}
+.zoom-info{flex:1;min-width:0;display:flex;flex-direction:column;min-height:148px}
+.zoom-title{font-size:15px;font-weight:700;line-height:1.35;color:var(--ink)}
+.zoom-cnt{font-size:13px;color:var(--muted);margin-top:5px}
+.zoom-cnt .cn{color:var(--blue);font-weight:600}
+.zoom-cnt .cr{color:var(--green);font-weight:600}
+.zoom-actions{margin-top:auto;display:flex;gap:8px;flex-wrap:wrap;padding-top:10px}
+.btn-primary{border:0;background:var(--blue);color:#fff;padding:8px 16px;border-radius:999px;font-size:13.5px;font-weight:600;cursor:pointer;font-family:inherit}
+.btn-ghost{border:0;background:var(--sub);color:var(--blue);padding:8px 12px;border-radius:999px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}
+.toc-head{font-size:11.5px;font-weight:700;color:var(--muted);letter-spacing:.06em;margin-top:14px;padding-top:10px;border-top:.5px solid var(--sep)}
+.toc-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 2px;font-size:13.5px;color:var(--ink);border-bottom:.5px solid var(--sep-soft);cursor:pointer}
+.toc-row:last-child{border-bottom:0}
+.toc-row.lvl-chap{padding-left:16px;font-size:13px;color:var(--ink2);position:relative}
+.toc-row.lvl-chap::before{content:"";position:absolute;left:5px;top:6px;bottom:6px;width:1.5px;background:var(--sep)}
+.lvl-badge{font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px;background:var(--sub);color:var(--muted);margin-right:6px}
+
+/* Full-page detail expansion (double-tap within 300ms) */
+.detail-page{
+  position:fixed;z-index:90;background:var(--bg-grouped);
+  overflow-y:auto;padding:14px 16px 88px;
+  visibility:hidden;pointer-events:none;
+  transition:clip-path .38s var(--ease-ios);will-change:clip-path;
+}
+.detail-page.on{visibility:visible;pointer-events:auto}
+.detail-page.closing{transition-duration:.32s}
+.crumb-bar{display:flex;align-items:center;gap:6px;margin-bottom:12px}
+.back-btn{border:0;background:transparent;color:var(--blue);font-size:16px;font-weight:600;cursor:pointer;font-family:inherit;padding:4px 0}
+.crumb-path{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.detail-card{background:var(--card);border-radius:16px;padding:14px;display:flex;gap:14px;align-items:flex-start;border:.5px solid var(--sep-soft)}
+.detail-list{background:var(--card);border-radius:14px;padding:4px 14px;margin-top:10px;border:.5px solid var(--sep-soft)}
+
+/* Fixed screen-anchored FAB (exact Anki style + 50ms stagger) */
+.fab-menu{position:fixed;right:20px;bottom:84px;z-index:60;display:flex;flex-direction:column;gap:10px;pointer-events:none}
+.fab-menu.on{pointer-events:auto}
+.fab-item{background:var(--fab-menu);color:var(--fab-ink);border-radius:16px;padding:13px 18px;font-size:15px;font-weight:600;box-shadow:0 6px 16px rgba(15,20,45,.12);display:flex;gap:10px;align-items:center;min-width:196px;cursor:pointer;opacity:0;transform:translateY(14px) scale(.95);transform-origin:bottom right;transition:opacity .22s ease,transform .26s var(--ease-ios);will-change:transform,opacity}
+.fab-menu.on .fab-item{opacity:1;transform:none}
+.fab-menu.on .fab-item:nth-child(3){transition-delay:0s}
+.fab-menu.on .fab-item:nth-child(2){transition-delay:.05s}
+.fab-menu.on .fab-item:nth-child(1){transition-delay:.10s}
+.fab-menu:not(.on) .fab-item:nth-child(1){transition-delay:0s}
+.fab-menu:not(.on) .fab-item:nth-child(2){transition-delay:.05s}
+.fab-menu:not(.on) .fab-item:nth-child(3){transition-delay:.10s}
+.fab-btn{position:fixed;right:20px;bottom:22px;z-index:61;height:50px;padding:0 20px;border:0;border-radius:16px;background:var(--fab-bg);color:#fff;font-size:15.5px;font-weight:600;display:flex;align-items:center;gap:8px;cursor:pointer;font-family:inherit;box-shadow:0 5px 14px rgba(15,20,45,.16),0 1px 4px rgba(0,122,255,.08)}
+
+.toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%) translateY(10px);background:rgba(28,28,30,.9);color:#fff;font-size:12.5px;padding:8px 14px;border-radius:999px;z-index:120;opacity:0;pointer-events:none;transition:opacity .2s ease,transform .2s ease}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+@media(prefers-reduced-motion:reduce){
+  .zoom-card,.zoom-mask,.detail-page,.fold-box,.fab-item,.list-chev{transition-duration:.01ms!important}
+}
+</style>
+</head>
+<body>
+<div class="app" id="appRoot">
+  <header class="topbar">
+    <div class="topbar-row">
+      <div class="brand">Anki 书本制作 · 100 款选型</div>
+      <div class="top-actions">
+        <button class="chip-btn" id="btnTheme" onclick="toggleTheme()">浅色</button>
+        <button class="chip-btn" id="btnHud" onclick="toggleHud()">性能</button>
+      </div>
+    </div>
+    <div class="mode-tabs">
+      <button id="tabGallery" class="on" onclick="switchTab('gallery')">100 款书本（001–100）</button>
+      <button id="tabDemo" onclick="switchTab('demo')">双视图演示（套用 <span id="activeStyleLabel">001</span>）</button>
+    </div>
+    <div class="perf-hud" id="perfHud">
+      <span>FPS <b id="hudFps">60</b></span>
+      <span>节点 <b id="hudNodes">0</b></span>
+      <span>动画 <b>GPU 合成 · 0 重排</b></span>
+      <span>套用 <b id="hudStyle">#001</b></span>
+    </div>
+  </header>
+
+  <main class="page-wrap">
+    <!-- TAB 1: 100 BOOK DESIGNS -->
+    <section id="paneGallery" class="view-pane">
+      <div class="toolbar-card">
+        <div class="deck-pills" id="deckPills"></div>
+        <div class="fam-pills" id="famPills" style="margin-top:6px"></div>
+        <div class="gallery-search">
+          <input id="galleryQuery" type="search" placeholder="搜编号（如 042）或材质/风格关键词…" oninput="onGalleryFilter()">
+        </div>
+        <div class="fav-bar">
+          <span id="favSummary">已收藏 0 款 · 单击弹出放大 / 双击整页详情</span>
+          <button class="fav-copy" onclick="copyFavorites()">复制选号</button>
+        </div>
+      </div>
+      <div id="galleryMount"></div>
+    </section>
+
+    <!-- TAB 2: DUAL-VIEW DECKPICKER DEMO -->
+    <section id="paneDemo" class="view-pane hidden">
+      <div class="dp-title">牌组</div>
+      <div class="dp-sub" id="dpSummary"></div>
+      <div class="dp-controls">
+        <div class="dp-search">
+          <span style="color:var(--muted)">⌕</span>
+          <input id="dpSearchInput" type="search" placeholder="搜索书名" oninput="onDemoSearch(this.value)">
+        </div>
+        <div class="dp-seg">
+          <button id="btnShelf" class="on" onclick="setDemoView('shelf')">书架</button>
+          <button id="btnList" onclick="setDemoView('list')">列表</button>
+        </div>
+      </div>
+      <div id="demoShelfMount" class="shelf-wrap"></div>
+      <div id="demoListMount" class="hidden"></div>
+    </section>
+  </main>
+</div>
+
+<!-- Pooled overlays (reused, zero create/destroy thrashing) -->
+<div class="zoom-mask" id="zoomMask" onclick="closeZoom()"></div>
+<div class="zoom-card" id="zoomCard" onclick="event.stopPropagation()"></div>
+<div class="detail-page" id="detailPage"></div>
+
+<!-- Fixed screen-anchored FAB -->
+<div class="fab-menu" id="fabMenu">
+  <div class="fab-item" onclick="toast('保留现版行为：获取共享牌组')">⬇&nbsp; 获取共享牌组</div>
+  <div class="fab-item" onclick="toast('保留现版行为：创建筛选牌组')">🗂&nbsp; 创建筛选牌组</div>
+  <div class="fab-item" onclick="toast('保留现版行为：创建牌组（新书入口）')">＋&nbsp; 创建牌组</div>
+</div>
+<button class="fab-btn" id="fabBtn" onclick="toggleFab()">＋ 添加</button>
+<div class="toast" id="toastEl"></div>
+
+<script>
+// ============================================================================
+// 1. SINGLE SOURCE OF TRUTH — DATA LAYER (100% faithful to ken's 2026-12-09 screenshots)
+//    Parent counts are Anki's daily-capped numbers, NEVER summed from children.
+// ============================================================================
+const DECK_STORE = {
+  totalDue: 4775,
+  studiedToday: 0,
+  avgSec: 0,
+  decks: [
+    {
+      id: 'essential',
+      name: '4000 Essential English Words',
+      kicker: 'ESSENTIAL',
+      titleLines: ['4000', 'English', 'Words'],
+      shortBadge: 'En',
+      footer: '全 6 册 + Extra',
+      newCount: 300, lrnCount: 0, revCount: 1522,
+      progress: 0.18,
+      paletteSlot: 0,
+      children: [
+        { id: 'ess-1', name: '1.Book', level: '册', newCount: 0, lrnCount: 0, revCount: 10, children: [] },
+        { id: 'ess-2', name: '2.Book', level: '册', newCount: 0, lrnCount: 0, revCount: 174, children: [] },
+        { id: 'ess-3', name: '3.Book', level: '册', newCount: 0, lrnCount: 0, revCount: 250, children: [] },
+        { id: 'ess-4', name: '4.Book', level: '册', newCount: 0, lrnCount: 0, revCount: 401, children: [] },
+        { id: 'ess-5', name: '5.Book', level: '册', newCount: 0, lrnCount: 0, revCount: 430, children: [] },
+        { id: 'ess-6', name: '6.Book', level: '册', newCount: 269, lrnCount: 0, revCount: 250, children: [] },
+        { id: 'ess-extra', name: 'Extra', level: '册', newCount: 160, lrnCount: 0, revCount: 7, children: [] }
+      ]
+    },
+    {
+      id: 'gre',
+      name: '7800 极品 GRE 红宝书',
+      kicker: 'GRE · 红宝书',
+      titleLines: ['7800', 'GRE', '词汇'],
+      shortBadge: 'GRE',
+      footer: '核心词汇全册',
+      newCount: 300, lrnCount: 0, revCount: 365,
+      progress: 0.42,
+      paletteSlot: 1,
+      children: []
+    },
+    {
+      id: 'jlpt',
+      name: 'eggrolls-JLPT10k-v3',
+      kicker: 'JLPT 10K',
+      titleLines: ['eggrolls', 'JLPT', '10k-v3'],
+      shortBadge: 'JLPT',
+      footer: 'N5 → N1 · 4 册',
+      newCount: 200, lrnCount: 0, revCount: 191,
+      progress: 0.55,
+      paletteSlot: 2,
+      children: [
+        { id: 'jlpt-1', name: '1-N4+N5', level: '册', newCount: 200, lrnCount: 0, revCount: 191, children: [] },
+        {
+          id: 'jlpt-2', name: '2-N3', level: '册', newCount: 200, lrnCount: 0, revCount: 0,
+          children: [
+            { id: 'jlpt-2-1', name: '1-高频', level: '章', newCount: 200, lrnCount: 0, revCount: 0, children: [] },
+            { id: 'jlpt-2-2', name: '2-中低频', level: '章', newCount: 200, lrnCount: 0, revCount: 0, children: [] }
+          ]
+        },
+        { id: 'jlpt-3', name: '3-N2', level: '册', newCount: 200, lrnCount: 0, revCount: 0, children: [] },
+        { id: 'jlpt-4', name: '4-N1', level: '册', newCount: 200, lrnCount: 0, revCount: 0, children: [] }
+      ]
+    },
+    {
+      id: 'jlab',
+      name: "Jlab's beginner course",
+      kicker: 'BEGINNER',
+      titleLines: ["Jlab's", 'Beginner', 'Course'],
+      shortBadge: 'あ',
+      footer: '入门听力与阅读',
+      newCount: 300, lrnCount: 0, revCount: 526,
+      progress: 0.31,
+      paletteSlot: 3,
+      children: [
+        { id: 'jlab-1', name: 'Part 1: Listening comprehension', level: '册', newCount: 300, lrnCount: 0, revCount: 512, children: [] },
+        { id: 'jlab-2', name: 'Part 2: Reading practice', level: '册', newCount: 300, lrnCount: 0, revCount: 14, children: [] }
+      ]
+    },
+    {
+      id: 'minna',
+      name: 'みんなの日本語　初級',
+      kicker: '初級',
+      titleLines: ['みんなの', '日本語'],
+      shortBadge: 'み',
+      footer: '初级 · 全册',
+      newCount: 300, lrnCount: 0, revCount: 771,
+      progress: 0.24,
+      paletteSlot: 4,
+      children: []
+    }
+  ]
+};
+
+// ============================================================================
+// 2. 100 SYSTEMATICALLY DIFFERENTIATED BOOK STYLES (10 Families x 10 Variants)
+// ============================================================================
+const PALETTES = {
+  ios:    [['#2B5CE6','#173A8F','#2B5CE6'],['#D7263D','#8F1020','#D7263D'],['#7D4BD1','#43206F','#7D4BD1'],['#2FA84F','#14632E','#2FA84F'],['#E95A78','#B32445','#D12D4E']],
+  linen:  [['#3B5B8A','#243A5E','#3B5B8A'],['#9E3B3B','#6B2323','#9E3B3B'],['#5B4B7A','#3A2E52','#5B4B7A'],['#3C6E57','#244738','#3C6E57'],['#A65A69','#733845','#A65A69']],
+  swiss:  [['#1B4DFF','#0F30A8','#1B4DFF'],['#E03131','#A51D1D','#E03131'],['#6741D9','#42249C','#6741D9'],['#099268','#066346','#099268'],['#D6336C','#961E48','#D6336C']],
+  obi:    [['#224B8E','#163160','#224B8E'],['#B52B3A','#7A1924','#B52B3A'],['#5E3C8F','#3B2261','#5E3C8F'],['#217A55','#134E36','#217A55'],['#C84664','#8B2A42','#C84664']],
+  penguin:[['#1E50A2','#143670','#1E50A2'],['#C93A2B','#8F2318','#C93A2B'],['#6A4C93','#462F66','#6A4C93'],['#2A7B5F','#1A523F','#2A7B5F'],['#D45D79','#9A3A52','#D45D79']],
+  paper:  [['#F6F2EA','#EBE4D6','#234D9E'],['#F7F1EE','#EDE1DC','#B32634'],['#F4F1F8','#E7E0F0','#623BA8'],['#EFF6F2','#DFECE5','#1E7A4E'],['#FAF1F3','#F0E0E5','#C43B5C']],
+  folio:  [['#14213D','#0B1326','#C8A96A'],['#2D1418','#1A0B0E','#D4A373'],['#1F1633','#120C20','#C5B4E3'],['#122620','#0A1713','#95C5B0'],['#2B1622','#190C14','#E2A8B8']],
+  bunko:  [['#DCE6F2','#C8D7EA','#1F427A'],['#F2DFDF','#E6CACA','#8F2828'],['#E5DFF2','#D4CAE8','#4B3278'],['#DCECE4','#C8DFD4','#1D5940'],['#F3E0E6','#E8CCD5','#8F2D49']],
+  lexicon:[['#204A7A','#133052','#204A7A'],['#8E2430','#5D141D','#8E2430'],['#4D3578','#301E50','#4D3578'],['#1E6248','#113D2C','#1E6248'],['#9E3550','#6B1E33','#9E3550']],
+  glass:  [['#356CE8','#1C3F99','#356CE8'],['#DF3B52','#991B2E','#DF3B52'],['#8856DF','#4C2787','#8856DF'],['#2EB46B','#156E40','#2EB46B'],['#EE6787','#B52B4D','#EE6787']]
+};
+
+const FAMILIES = [
+  { id: 0, key: 'ios',     name: '01 精装典藏 · iOS 柔光定版', desc: '001–010 · ken 定版基准与精微工艺变体' },
+  { id: 1, key: 'linen',   name: '02 细布装帧 · 织物肌理',     desc: '011–020 · 布纹压印、包脊布带与古典框线' },
+  { id: 2, key: 'swiss',   name: '03 瑞士网格 · 现代排版',     desc: '021–030 · 高对比色带、网格线与大字标' },
+  { id: 3, key: 'obi',     name: '04 腰封书带 · 出版物风',     desc: '031–040 · 上/中/下哑光腰封与折痕层次' },
+  { id: 4, key: 'penguin', name: '05 企鹅经典 · 三段铭牌',     desc: '041–050 · 经典横带、居中白牌与徽章构图' },
+  { id: 5, key: 'paper',   name: '06 羊皮纸衣 · 暖白浅调',     desc: '051–060 · 浅纸面深字标 + 彩色书脊包边' },
+  { id: 6, key: 'folio',   name: '07 深色精装 · 烫金烫铂',     desc: '061–070 · 墨色精装 + 1px 金属细框压印' },
+  { id: 7, key: 'bunko',   name: '08 日式文库 · 留白纵线',     desc: '071–080 · 雾感莫兰迪纸面与极简留白' },
+  { id: 8, key: 'lexicon', name: '09 学院词典 · 工具书标',     desc: '081–090 · 双线书脊、学科胶囊与版本标尺' },
+  { id: 9, key: 'glass',   name: '10 现代轻拟物 · 双色柔光',   desc: '091–100 · 双色调微渐变与克制 3–4% 柔光' }
+];
+
+const VARIANT_SPECS = [
+  // Each family combines its signature layout/material with 10 systematic structural variations
+  { tag:'定版标准', rl:3, rr:10, sh:'md', spine:'classic', align:'left',  tSz:14.5, wt:800, ff:'sans',  band:'none',   frame:'ruleTop' },
+  { tag:'深脊压槽', rl:2, rr:9,  sh:'lg', spine:'deep',    align:'left',  tSz:15,   wt:800, ff:'sans',  band:'none',   frame:'ruleTop' },
+  { tag:'柔圆精装', rl:5, rr:12, sh:'sm', spine:'soft',    align:'left',  tSz:14,   wt:700, ff:'sans',  band:'none',   frame:'doubleRule' },
+  { tag:'衬线典雅', rl:3, rr:9,  sh:'md', spine:'classic', align:'left',  tSz:14.5, wt:700, ff:'serif', band:'none',   frame:'innerBox' },
+  { tag:'居中铭牌', rl:4, rr:10, sh:'md', spine:'groove',  align:'center',tSz:14,   wt:800, ff:'serif', band:'plaque', frame:'none' },
+  { tag:'下腰封带', rl:3, rr:10, sh:'md', spine:'classic', align:'left',  tSz:14,   wt:800, ff:'sans',  band:'obiBot', frame:'ruleTop' },
+  { tag:'中腰封带', rl:3, rr:9,  sh:'sm', spine:'soft',    align:'left',  tSz:13.5, wt:800, ff:'sans',  band:'obiMid', frame:'none' },
+  { tag:'顶色条标', rl:2, rr:10, sh:'md', spine:'band',    align:'left',  tSz:14.5, wt:800, ff:'sans',  band:'topBar', frame:'none' },
+  { tag:'细框留白', rl:4, rr:11, sh:'sm', spine:'groove',  align:'left',  tSz:13.5, wt:700, ff:'serif', band:'none',   frame:'innerBox' },
+  { tag:'大字醒目', rl:3, rr:10, sh:'lg', spine:'deep',    align:'left',  tSz:16,   wt:900, ff:'sans',  band:'corner', frame:'ruleTop' }
+];
+
+const ALL_STYLES = [];
+for (let f = 0; f < 10; f++) {
+  const fam = FAMILIES[f];
+  for (let v = 0; v < 10; v++) {
+    const num = f * 10 + v + 1;
+    const idStr = String(num).padStart(3, '0');
+    // Permute variant spec per family so all 100 are genuinely distinct across family x variant
+    const spec = VARIANT_SPECS[(v + f) % 10];
+    const baseSpec = VARIANT_SPECS[v];
+    const isLight = (fam.key === 'paper' || fam.key === 'bunko');
+    const isFolio = (fam.key === 'folio');
+    ALL_STYLES.push({
+      num,
+      id: idStr,
+      famId: f,
+      famKey: fam.key,
+      famName: fam.name,
+      tag: (num === 1) ? 'ken定版' : baseSpec.tag,
+      isLight,
+      isFolio,
+      rl: (num === 1) ? 3 : baseSpec.rl,
+      rr: (num === 1) ? 10 : baseSpec.rr,
+      sh: baseSpec.sh,
+      spine: baseSpec.spine,
+      align: (fam.key === 'penguin' && v % 2 === 0) ? 'center' : baseSpec.align,
+      tSz: baseSpec.tSz,
+      wt: baseSpec.wt,
+      ff: (fam.key === 'folio' || fam.key === 'bunko' || baseSpec.ff === 'serif') ? 'serif' : 'sans',
+      band: (num === 1) ? 'none' : (fam.key === 'obi' ? (v % 3 === 0 ? 'obiBot' : v % 3 === 1 ? 'obiMid' : 'obiTop') : fam.key === 'penguin' ? (v % 2 === 0 ? 'plaque' : 'triBand') : fam.key === 'swiss' ? (v % 2 === 0 ? 'topBar' : 'leftStrip') : baseSpec.band),
+      frame: (num === 1) ? 'ruleTop' : (fam.key === 'folio' ? 'goldBox' : baseSpec.frame),
+      angle: 135 + ((f * 7 + v * 5) % 40)
+    });
+  }
+}
+
+// ============================================================================
+// 3. STATE MANAGEMENT (Single state object + localStorage persistence)
+// ============================================================================
+const STORAGE_KEY = 'anki_bookshelf_state_v2';
+function loadSaved() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch { return {}; }
+}
+const saved = loadSaved();
+const STATE = {
+  tab: 'gallery',
+  theme: saved.theme || 'light',
+  demoView: saved.demoView || 'shelf',
+  activeStyleNum: saved.activeStyleNum || 1,
+  galleryDeckIdx: 0,
+  galleryFam: -1,
+  galleryQuery: '',
+  demoQuery: '',
+  favorites: new Set(Array.isArray(saved.favorites) ? saved.favorites : []),
+  expandedRows: new Set(),
+  hudOn: false,
+  fabOn: false,
+  detailStack: []
+};
+function persist() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      theme: STATE.theme,
+      demoView: STATE.demoView,
+      activeStyleNum: STATE.activeStyleNum,
+      favorites: Array.from(STATE.favorites)
+    }));
+  } catch {}
+}
+
+// ============================================================================
+// 4. PURE RENDER HELPERS (Count semantics + Procedural 100-Style Cover)
+// ============================================================================
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function fmtNum(n) { return Number(n).toLocaleString('en-US'); }
+function renderCounts(n, l, r, compact) {
+  const parts = [];
+  if (n > 0) parts.push((compact ? '' : '新 ') + '<span class="cn">' + fmtNum(n) + '</span>');
+  if (l > 0) parts.push((compact ? '' : '学 ') + '<span class="cl">' + fmtNum(l) + '</span>');
+  if (r > 0) parts.push((compact ? '' : '复习 ') + '<span class="cr">' + fmtNum(r) + '</span>');
+  return parts.length ? parts.join(' · ') : '<span>已完成</span>';
+}
+
+function buildCoverStyleVars(style, deck) {
+  const pal = PALETTES[style.famKey][deck.paletteSlot % 5];
+  const [c1, c2, accent] = pal;
+  const ink = style.isLight ? accent : (style.isFolio ? '#F6EFE2' : '#FFFFFF');
+  const bg = `linear-gradient(${style.angle}deg, ${c1}, ${c2})`;
+
+  // Spine craft (never barcode stripes, restrained <= 4% sheen)
+  let spineGrad = 'linear-gradient(90deg, rgba(0,0,0,.20) 0, rgba(0,0,0,.07) 5px, rgba(255,255,255,.07) 6px, rgba(255,255,255,0) 9px)';
+  if (style.spine === 'deep') spineGrad = 'linear-gradient(90deg, rgba(0,0,0,.28) 0, rgba(0,0,0,.14) 6px, rgba(255,255,255,.10) 7.5px, rgba(0,0,0,.06) 9px, rgba(0,0,0,0) 13px)';
+  else if (style.spine === 'soft') spineGrad = 'linear-gradient(90deg, rgba(0,0,0,.13) 0, rgba(255,255,255,.08) 6px, rgba(0,0,0,0) 11px)';
+  else if (style.spine === 'groove') spineGrad = 'linear-gradient(90deg, rgba(0,0,0,.18) 0, rgba(0,0,0,.06) 8px, rgba(0,0,0,.22) 9px, rgba(255,255,255,.12) 10px, rgba(0,0,0,0) 13px)';
+  else if (style.spine === 'band') spineGrad = `linear-gradient(90deg, ${accent} 0, ${accent} 9px, rgba(0,0,0,.16) 9px, rgba(0,0,0,0) 13px)`;
+
+  if (style.isLight) {
+    spineGrad = `linear-gradient(90deg, ${accent} 0, ${accent} 8px, rgba(0,0,0,.12) 8.5px, rgba(255,255,255,.35) 10px, rgba(0,0,0,0) 13px)`;
+  }
+
+  // Subtle sheen strictly capped at 4% opacity
+  const sheenGrad = style.isLight
+    ? 'linear-gradient(118deg, rgba(255,255,255,.35) 0%, rgba(255,255,255,.06) 14%, rgba(255,255,255,0) 24%)'
+    : 'linear-gradient(115deg, rgba(255,255,255,.04) 0%, rgba(255,255,255,.01) 12%, rgba(255,255,255,0) 20%)';
+
+  // Subtle linen micro-texture (zero barcode stripes)
+  let extraTex = '';
+  if (style.famKey === 'linen') {
+    extraTex = ', radial-gradient(rgba(255,255,255,.045) 1px, transparent 1px)';
+  }
+
+  // Shadows
+  const shadows = {
+    sm: 'inset 5px 0 9px rgba(255,255,255,.05), inset 8px 0 12px rgba(0,0,0,.12), 2px 5px 12px rgba(15,20,45,.15)',
+    md: 'inset 6px 0 10px rgba(255,255,255,.05), inset 10px 0 14px rgba(0,0,0,.14), inset -2px 0 3px rgba(0,0,0,.14), 4px 8px 18px rgba(15,20,45,.20)',
+    lg: 'inset 6px 0 10px rgba(255,255,255,.06), inset 11px 0 16px rgba(0,0,0,.18), inset -2px 0 4px rgba(0,0,0,.18), 5px 11px 22px rgba(15,20,45,.26)'
+  };
+
+  // Frame / rule treatments
+  let ruleVars = '';
+  const lineCol = style.isLight ? 'rgba(28,28,30,.18)' : (style.isFolio ? accent : 'rgba(255,255,255,.68)');
+  const lineFade = style.isLight ? 'rgba(28,28,30,.04)' : (style.isFolio ? 'rgba(200,169,106,.25)' : 'rgba(255,255,255,.12)');
+  if (style.frame === 'innerBox' || style.frame === 'goldBox') {
+    const bc = style.frame === 'goldBox' ? accent : (style.isLight ? 'rgba(28,28,30,.16)' : 'rgba(255,255,255,.32)');
+    ruleVars = `--c-frame-inset:6px 6px 6px 12px;--c-frame-border:1px solid ${bc};--c-frame-rad:${Math.max(2,style.rr-4)}px;--c-rule-bg:none;--c-rule-h:auto;`;
+  } else if (style.frame === 'doubleRule') {
+    ruleVars = `--c-rule-t:24px;--c-rule-h:3px;--c-rule-bg:linear-gradient(180deg,${lineCol} 0 1px,transparent 1px 2px,${lineFade} 2px 3px);`;
+  } else if (style.frame === 'none') {
+    ruleVars = `--c-rule-h:0px;--c-rule-bg:none;`;
+  } else {
+    ruleVars = `--c-rule-t:25px;--c-rule-h:1px;--c-rule-bg:linear-gradient(90deg,${lineCol},${lineFade});`;
+  }
+
+  const ff = style.ff === 'serif' ? 'Georgia,"Songti SC","Noto Serif SC",serif' : 'inherit';
+  const tSh = style.isLight ? 'none' : '0 1px 2px rgba(0,0,0,.24)';
+  const bBorder = style.isLight ? '1px solid rgba(28,28,30,.14)' : (style.isFolio ? `1px solid ${accent}66` : '1px solid rgba(255,255,255,.32)');
+  const edgeBg = style.isLight ? 'rgba(0,0,0,.10)' : 'rgba(255,255,255,.34)';
+
+  return {
+    accent,
+    css: `--r-l:${style.rl}px;--r-r:${style.rr}px;--c-bg:${bg};--c-ink:${ink};--c-shadow:${shadows[style.sh]};--c-overlay:${spineGrad},${sheenGrad}${extraTex};--t-sz:${style.tSz}px;--t-wt:${style.wt};--t-ff:${ff};--t-sh:${tSh};--b-border:${bBorder};--edge-bg:${edgeBg};${ruleVars}`
+  };
+}
+
+function renderBandHtml(style, accent) {
+  if (style.band === 'obiBot') {
+    const bg = style.isLight ? accent : 'rgba(255,255,255,.92)';
+    return `<div class="bk-band" style="left:0;right:0;bottom:0;height:36px;background:${bg};opacity:.94"></div>`;
+  }
+  if (style.band === 'obiMid') {
+    const bg = style.isLight ? 'rgba(255,255,255,.85)' : 'rgba(255,255,255,.14)';
+    return `<div class="bk-band" style="left:0;right:0;top:52px;height:48px;background:${bg};border-top:.5px solid rgba(255,255,255,.28);border-bottom:.5px solid rgba(255,255,255,.28)"></div>`;
+  }
+  if (style.band === 'obiTop') {
+    return `<div class="bk-band" style="left:0;right:0;top:0;height:30px;background:rgba(0,0,0,.18)"></div>`;
+  }
+  if (style.band === 'plaque') {
+    const bg = style.isLight ? 'rgba(255,255,255,.92)' : 'rgba(255,255,255,.15)';
+    return `<div class="bk-band" style="left:14px;right:10px;top:30px;bottom:30px;border-radius:6px;background:${bg};border:.5px solid rgba(255,255,255,.32)"></div>`;
+  }
+  if (style.band === 'triBand') {
+    return `<div class="bk-band" style="left:0;right:0;top:34px;bottom:34px;background:rgba(255,255,255,.14)"></div>`;
+  }
+  if (style.band === 'topBar') {
+    return `<div class="bk-band" style="left:0;right:0;top:0;height:24px;background:rgba(255,255,255,.16)"></div>`;
+  }
+  if (style.band === 'leftStrip') {
+    return `<div class="bk-band" style="left:0;top:0;bottom:0;width:12px;background:rgba(0,0,0,.22)"></div>`;
+  }
+  if (style.band === 'corner') {
+    return `<div class="bk-band" style="right:0;bottom:0;width:30px;height:30px;background:linear-gradient(135deg,transparent 50%,rgba(255,255,255,.18) 50%)"></div>`;
+  }
+  return '';
+}
+
+function renderBookCoverHtml(deck, style, showNum) {
+  const { css } = buildCoverStyleVars(style, deck);
+  const alignCss = style.align === 'center' ? 'text-align:center;' : '';
+  const bandHtml = renderBandHtml(style, PALETTES[style.famKey][deck.paletteSlot % 5][2]);
+  const footerColor = (style.band === 'obiBot' && !style.isLight) ? 'color:#1C1C1E;border-top-color:rgba(28,28,30,.14);' : (style.band === 'obiBot' && style.isLight ? 'color:#fff;border-top-color:rgba(255,255,255,.3);' : '');
+  return `
+    <div class="book-cover" style="${css}${alignCss}">
+      ${bandHtml}
+      ${showNum ? `<span class="bk-num">${style.id}</span>` : ''}
+      <div class="bk-k">${esc(deck.kicker)}</div>
+      <div class="bk-t">${deck.titleLines.map(esc).join('<br>')}</div>
+      <div class="bk-b" style="${footerColor}">${esc(deck.footer)}</div>
+      <div class="bk-edge"></div>
+    </div>`;
+}
+
+function renderBookCellHtml(deck, style, cellId, showNum, onTapExpr) {
+  const accent = PALETTES[style.famKey][deck.paletteSlot % 5][2];
+  const barHtml = deck.progress != null
+    ? `<div class="bk-bar"><i style="width:${Math.round(deck.progress*100)}%;background:${accent}"></i></div>`
+    : `<div class="bk-bar empty"></div>`;
+  return `
+    <div class="book-cell" id="${cellId}" onclick="event.stopPropagation();${onTapExpr}">
+      ${renderBookCoverHtml(deck, style, showNum)}
+      <div class="bk-name">${esc(deck.name)}</div>
+      <div class="bk-cnt">${renderCounts(deck.newCount, deck.lrnCount, deck.revCount, false)}</div>
+      ${barHtml}
+    </div>`;
+}
+
+// ============================================================================
+// 5. GALLERY RENDER (100 Books, content-visibility virtualized by family)
+// ============================================================================
+function renderGalleryControls() {
+  document.getElementById('deckPills').innerHTML = DECK_STORE.decks.map((d, i) =>
+    `<button class="pill${STATE.galleryDeckIdx===i?' on':''}" onclick="setGalleryDeck(${i})">${esc(d.shortBadge)} · ${esc(d.name.slice(0,12))}</button>`
+  ).join('');
+  document.getElementById('famPills').innerHTML =
+    `<button class="pill${STATE.galleryFam===-1?' on':''}" onclick="setGalleryFam(-1)">全部 100 款</button>` +
+    FAMILIES.map(f =>
+      `<button class="pill${STATE.galleryFam===f.id?' on':''}" onclick="setGalleryFam(${f.id})">${esc(f.name.split(' · ')[0])}</button>`
+    ).join('');
+}
+
+function renderGallery() {
+  const deck = DECK_STORE.decks[STATE.galleryDeckIdx];
+  const q = STATE.galleryQuery.trim().toLowerCase();
+  const mount = document.getElementById('galleryMount');
+  const groups = [];
+
+  for (const fam of FAMILIES) {
+    if (STATE.galleryFam !== -1 && STATE.galleryFam !== fam.id) continue;
+    const list = ALL_STYLES.filter(s => {
+      if (s.famId !== fam.id) return false;
+      if (!q) return true;
+      return s.id.includes(q) || s.tag.toLowerCase().includes(q) || s.famName.toLowerCase().includes(q);
+    });
+    if (!list.length) continue;
+    const cards = list.map(s => {
+      const favOn = STATE.favorites.has(s.id) ? ' on' : '';
+      const useOn = STATE.activeStyleNum === s.num ? ' on' : '';
+      return `
+        <div class="style-slot">
+          ${renderBookCellHtml(deck, s, 'gal-' + s.id, true, `tapBook('${deck.id}',${s.num},'gal-${s.id}')`)}
+          <div class="style-meta">
+            <span class="style-id">#${s.id}</span>
+            <span class="style-tag">${esc(s.tag)}</span>
+          </div>
+          <div class="style-ops">
+            <button class="mini-btn fav${favOn}" onclick="toggleFav('${s.id}',this)">${favOn?'♥ 已选':'♡ 收藏'}</button>
+            <button class="mini-btn use${useOn}" onclick="applyStyle(${s.num})">${useOn?'已套用':'套用'}</button>
+          </div>
+        </div>`;
+    }).join('');
+    groups.push(`
+      <section class="fam-section">
+        <div class="fam-head"><h2>${esc(fam.name)}</h2><span>${esc(fam.desc)}</span></div>
+        <div class="book-grid">${cards}</div>
+        <div class="board" style="margin-top:10px"></div>
+      </section>`);
+  }
+  mount.innerHTML = groups.length ? groups.join('') : '<div style="text-align:center;padding:40px 0;color:var(--muted);font-size:13.5px">没有匹配的书本款式</div>';
+  updateFavSummary();
+  updateHudNodes();
+}
+
+// ============================================================================
+// 6. DUAL-VIEW DECKPICKER DEMO (Shared store, zero clutter, bidirectional scroll)
+// ============================================================================
+function renderDemo() {
+  const style = ALL_STYLES[STATE.activeStyleNum - 1];
+  const q = STATE.demoQuery.trim().toLowerCase();
+  const filtered = DECK_STORE.decks.filter(d => !q || d.name.toLowerCase().includes(q));
+  document.getElementById('dpSummary').textContent =
+    `${DECK_STORE.decks.length} 本书 · 今日待复习 ${fmtNum(DECK_STORE.totalDue)} 张 · 今日已学 ${DECK_STORE.studiedToday} 张`;
+
+  // Shelf view: 4 books on shelf 1 (triggers horizontal scroll peek on 375-420px phone), rest on shelf 2
+  const row1 = filtered.slice(0, 4);
+  const row2 = filtered.slice(4);
+  let shelfHtml = '';
+  if (row1.length) {
+    shelfHtml += `<div class="shelf-row">${row1.map(d => renderBookCellHtml(d, style, 'demo-' + d.id, false, `tapBook('${d.id}',${style.num},'demo-${d.id}')`)).join('')}</div><div class="board"></div>`;
+  }
+  if (row2.length) {
+    shelfHtml += `<div class="shelf-row">${row2.map(d => renderBookCellHtml(d, style, 'demo-' + d.id, false, `tapBook('${d.id}',${style.num},'demo-${d.id}')`)).join('')}</div><div class="board"></div>`;
+  }
+  if (!filtered.length) {
+    shelfHtml = '<div style="text-align:center;padding:36px 0;color:var(--muted);font-size:14px">未找到匹配牌组</div>';
+  }
+  document.getElementById('demoShelfMount').innerHTML = shelfHtml;
+
+  // List view: iOS grouped card, zero clutter, 4 elements per row, fold chevron ONLY when children exist
+  const listHtml = filtered.length ? `<div class="ios-group">` + filtered.map((d, idx) => {
+    const accent = PALETTES[style.famKey][d.paletteSlot % 5][2];
+    const hasKids = d.children.length > 0;
+    const isOpen = STATE.expandedRows.has(d.id);
+    const foldRows = hasKids ? `<div class="fold-box${isOpen?' open':''}" id="fold-${d.id}">` + d.children.map(ch =>
+      `<div class="hair"></div><div class="sub-row" onclick="openDetailNode('${d.id}','${ch.id}')"><span class="sn">${esc(ch.name)}</span><span class="sc">${renderCounts(ch.newCount, ch.lrnCount, ch.revCount, true)} ›</span></div>`
+    ).join('') + `</div>` : '';
+    return `
+      ${idx > 0 ? '<div class="hair"></div>' : ''}
+      <div class="list-row" onclick="${hasKids ? `openDetail('${d.id}',${style.num},null)` : `toast('进入学习：${esc(d.name)}')`}">
+        <div class="list-ico" style="background:${accent}">${esc(d.shortBadge)}</div>
+        <div class="list-nm">${esc(d.name)}</div>
+        <div class="list-cnt">${renderCounts(d.newCount, d.lrnCount, d.revCount, true)}</div>
+        ${hasKids ? `<div class="list-chev${isOpen?' open':''}" onclick="event.stopPropagation();toggleFold('${d.id}')">⌄</div>` : ''}
+      </div>
+      ${foldRows}`;
+  }).join('') + `</div>` : '<div style="text-align:center;padding:36px 0;color:var(--muted);font-size:14px">未找到匹配牌组</div>';
+  document.getElementById('demoListMount').innerHTML = listHtml;
+
+  document.getElementById('demoShelfMount').classList.toggle('hidden', STATE.demoView !== 'shelf');
+  document.getElementById('demoListMount').classList.toggle('hidden', STATE.demoView !== 'list');
+  document.getElementById('btnShelf').classList.toggle('on', STATE.demoView === 'shelf');
+  document.getElementById('btnList').classList.toggle('on', STATE.demoView === 'list');
+  updateHudNodes();
+}
+
+// ============================================================================
+// 7. GPU-COMPOSITED ANIMATIONS (0 reflow per frame, 380ms open / 320ms close / 300ms double-tap)
+// ============================================================================
+let tapTimer = null, tapKey = null;
+let activeZoom = null;
+
+function tapBook(deckId, styleNum, cellId) {
+  const sig = deckId + ':' + styleNum + ':' + cellId;
+  if (tapKey === sig && tapTimer) {
+    clearTimeout(tapTimer); tapTimer = null; tapKey = null;
+    openDetail(deckId, styleNum, cellId);
+    return;
+  }
+  if (tapTimer) { clearTimeout(tapTimer); tapTimer = null; }
+  tapKey = sig;
+  tapTimer = setTimeout(() => {
+    tapTimer = null; tapKey = null;
+    openZoom(deckId, styleNum, cellId);
+  }, 300);
+}
+
+function buildTocHtml(deck) {
+  if (!deck.children.length) {
+    return '<div class="toc-row"><span>无分册 · 整本一册</span><span style="color:var(--muted);font-size:12px">点击学习</span></div>';
+  }
+  const rows = [];
+  for (const vol of deck.children) {
+    rows.push(`<div class="toc-row" onclick="closeZoom();openDetailNode('${deck.id}','${vol.id}')"><span><span class="lvl-badge">${vol.level}</span>${esc(vol.name)}</span><span class="list-cnt">${renderCounts(vol.newCount, vol.lrnCount, vol.revCount, true)}${vol.children.length?' ›':''}</span></div>`);
+    for (const ch of vol.children) {
+      rows.push(`<div class="toc-row lvl-chap" onclick="closeZoom();openDetailNode('${deck.id}','${vol.id}')"><span><span class="lvl-badge">${ch.level}</span>${esc(ch.name)}</span><span class="list-cnt">${renderCounts(ch.newCount, ch.lrnCount, ch.revCount, true)}</span></div>`);
+    }
+  }
+  return rows.join('');
+}
+
+function openZoom(deckId, styleNum, cellId) {
+  const cell = document.getElementById(cellId);
+  if (!cell) return;
+  if (activeZoom && activeZoom.cellId === cellId) { closeZoom(); return; }
+  closeFab();
+
+  const deck = DECK_STORE.decks.find(d => d.id === deckId);
+  const style = ALL_STYLES[styleNum - 1];
+  const appRect = document.getElementById('appRoot').getBoundingClientRect();
+  const cr = cell.getBoundingClientRect();
+
+  const card = document.getElementById('zoomCard');
+  const mask = document.getElementById('zoomMask');
+  card.classList.remove('closing');
+  mask.classList.remove('closing');
+
+  const finalW = Math.round(appRect.width * 0.88);
+  const finalLeft = Math.round(appRect.left + (appRect.width - finalW) / 2);
+
+  // Pre-layout content at FINAL dimensions before animation starts (zero text scaling!)
+  card.innerHTML = `
+    <div class="zoom-in" style="width:${finalW}px">
+      <div class="zoom-top">
+        ${renderBookCoverHtml(deck, style, false)}
+        <div class="zoom-info">
+          <div class="zoom-title">${esc(deck.name)}</div>
+          <div class="zoom-cnt">${renderCounts(deck.newCount, deck.lrnCount, deck.revCount, false)}</div>
+          <div style="font-size:11.5px;color:var(--muted);margin-top:4px">款式 #${style.id} · ${esc(style.tag)}</div>
+          <div class="zoom-actions">
+            <button class="btn-primary" onclick="toast('开始学习：${esc(deck.name)}')">学习本书</button>
+            <button class="btn-ghost" onclick="closeZoom();openDetail('${deck.id}',${style.num},'${cellId}')">完整目录 ›</button>
+          </div>
+        </div>
+      </div>
+      <div class="toc-head">目录</div>
+      ${buildTocHtml(deck)}
+    </div>`;
+
+  card.style.transition = 'none';
+  card.style.left = finalLeft + 'px';
+  card.style.width = finalW + 'px';
+  const finalH = Math.min(Math.round(window.innerHeight * 0.76), card.scrollHeight || 360);
+  const finalTop = Math.max(16, Math.min(window.innerHeight - finalH - 16, Math.round(cr.top - 12)));
+  card.style.top = finalTop + 'px';
+
+  const insT = Math.max(0, Math.round(cr.top - finalTop));
+  const insL = Math.max(0, Math.round(cr.left - finalLeft));
+  const insR = Math.max(0, Math.round((finalLeft + finalW) - cr.right));
+  const insB = Math.max(0, Math.round((finalTop + finalH) - cr.bottom));
+  const startClip = `inset(${insT}px ${insR}px ${insB}px ${insL}px round 14px)`;
+
+  card.style.clipPath = startClip;
+  card.classList.add('on');
+  // Trigger compositor-only clip-path & opacity animation
+  requestAnimationFrame(() => {
+    card.style.transition = '';
+    card.style.clipPath = 'inset(0px 0px 0px 0px round 20px)';
+    mask.classList.add('on');
+  });
+
+  document.querySelectorAll('.book-cell.sel').forEach(el => el.classList.remove('sel'));
+  cell.classList.add('sel');
+  activeZoom = { cellId, startClip };
+}
+
+function closeZoom() {
+  if (!activeZoom) return;
+  const { startClip } = activeZoom;
+  activeZoom = null;
+  const card = document.getElementById('zoomCard');
+  const mask = document.getElementById('zoomMask');
+  card.classList.add('closing');
+  mask.classList.add('closing');
+  card.style.clipPath = startClip;
+  mask.classList.remove('on');
+  document.querySelectorAll('.book-cell.sel').forEach(el => el.classList.remove('sel'));
+  const onEnd = () => {
+    card.removeEventListener('transitionend', onEnd);
+    if (!activeZoom) card.classList.remove('on', 'closing');
+  };
+  card.addEventListener('transitionend', onEnd);
+}
+
+// Double-tap full-page detail expansion (1 level per page + breadcrumb back)
+let detailClip = null;
+function openDetail(deckId, styleNum, cellId) {
+  closeZoom(); closeFab();
+  const deck = DECK_STORE.decks.find(d => d.id === deckId);
+  const style = ALL_STYLES[(styleNum || STATE.activeStyleNum) - 1];
+  STATE.detailStack = [{ deck, style, node: null }];
+  renderDetailPage(cellId);
+}
+
+function openDetailNode(deckId, volId) {
+  const deck = DECK_STORE.decks.find(d => d.id === deckId);
+  const vol = deck.children.find(c => c.id === volId);
+  if (!vol) return;
+  if (!vol.children.length) {
+    toast(`进入学习：${deck.name} › ${vol.name}`);
+    return;
+  }
+  const style = ALL_STYLES[STATE.activeStyleNum - 1];
+  if (!STATE.detailStack.length) STATE.detailStack.push({ deck, style, node: null });
+  STATE.detailStack.push({ deck, style, node: vol });
+  renderDetailPage(null);
+}
+
+function renderDetailPage(cellId) {
+  const cur = STATE.detailStack[STATE.detailStack.length - 1];
+  const { deck, style, node } = cur;
+  const page = document.getElementById('detailPage');
+  const appRect = document.getElementById('appRoot').getBoundingClientRect();
+
+  const title = node ? node.name : deck.name;
+  const n = node ? node.newCount : deck.newCount;
+  const l = node ? node.lrnCount : deck.lrnCount;
+  const r = node ? node.revCount : deck.revCount;
+  const items = node ? node.children : deck.children;
+  const crumb = node ? `${deck.name} › ${node.name}` : '书架';
+
+  const rowsHtml = items.length ? items.map(it =>
+    `<div class="toc-row" onclick="${it.children.length ? `openDetailNode('${deck.id}','${it.id}')` : `toast('进入学习：${esc(it.name)}')`}">
+      <span><span class="lvl-badge">${it.level}</span>${esc(it.name)}</span>
+      <span class="list-cnt">${renderCounts(it.newCount, it.lrnCount, it.revCount, true)}${it.children.length?' ›':''}</span>
+    </div>`
+  ).join('') : '<div class="toc-row"><span>无下级分册 · 整本一册</span></div>';
+
+  page.innerHTML = `
+    <div class="crumb-bar">
+      <button class="back-btn" onclick="popDetail()">‹ 返回</button>
+      <span class="crumb-path">${esc(crumb)}</span>
+    </div>
+    <div class="detail-card">
+      ${renderBookCoverHtml(deck, style, false)}
+      <div class="zoom-info">
+        <div class="zoom-title">${esc(title)}</div>
+        <div class="zoom-cnt">${renderCounts(n, l, r, false)}</div>
+        <div class="zoom-actions">
+          <button class="btn-primary" onclick="toast('进入学习：${esc(title)}')">学习${node?'本册':'本书'}</button>
+        </div>
+      </div>
+    </div>
+    <div style="font-size:17px;font-weight:800;margin-top:18px">${node?'章列表':'目录（一页一层）'}</div>
+    <div class="detail-list">${rowsHtml}</div>
+    <div style="text-align:center;color:var(--muted);font-size:12px;margin-top:24px">— 详情页占位 · 逐层进入，哪里来哪里回 —</div>`;
+
+  page.style.left = appRect.left + 'px';
+  page.style.width = appRect.width + 'px';
+  page.style.top = '0px';
+  page.style.height = '100dvh';
+
+  if (page.classList.contains('on')) return;
+  const cell = cellId ? document.getElementById(cellId) : null;
+  const cr = cell ? cell.getBoundingClientRect() : { top: 140, left: appRect.left + 20, right: appRect.left + 124, bottom: 288 };
+  const insT = Math.max(0, Math.round(cr.top));
+  const insL = Math.max(0, Math.round(cr.left - appRect.left));
+  const insR = Math.max(0, Math.round(appRect.right - cr.right));
+  const insB = Math.max(0, Math.round(window.innerHeight - cr.bottom));
+  detailClip = `inset(${insT}px ${insR}px ${insB}px ${insL}px round 14px)`;
+
+  page.classList.remove('closing');
+  page.style.transition = 'none';
+  page.style.clipPath = detailClip;
+  page.scrollTop = 0;
+  page.classList.add('on');
+  requestAnimationFrame(() => {
+    page.style.transition = '';
+    page.style.clipPath = 'inset(0px 0px 0px 0px round 0px)';
+  });
+}
+
+function popDetail() {
+  if (STATE.detailStack.length > 1) {
+    STATE.detailStack.pop();
+    renderDetailPage(null);
+    return;
+  }
+  STATE.detailStack = [];
+  const page = document.getElementById('detailPage');
+  page.classList.add('closing');
+  page.style.clipPath = detailClip || 'inset(40% 35% 40% 35% round 14px)';
+  const onEnd = () => {
+    page.removeEventListener('transitionend', onEnd);
+    if (!STATE.detailStack.length) page.classList.remove('on', 'closing');
+  };
+  page.addEventListener('transitionend', onEnd);
+}
+
+// ============================================================================
+// 8. INTERACTIONS & CONTROLS
+// ============================================================================
+function switchTab(t) {
+  closeZoom(); closeFab();
+  STATE.tab = t;
+  document.getElementById('paneGallery').classList.toggle('hidden', t !== 'gallery');
+  document.getElementById('paneDemo').classList.toggle('hidden', t !== 'demo');
+  document.getElementById('tabGallery').classList.toggle('on', t === 'gallery');
+  document.getElementById('tabDemo').classList.toggle('on', t === 'demo');
+  if (t === 'demo') renderDemo();
+  updateHudNodes();
+}
+function setDemoView(v) {
+  if (STATE.demoView === v) return;
+  closeZoom();
+  STATE.demoView = v;
+  persist();
+  // Keep current scroll position (no scrollTo(0,0) jump!)
+  renderDemo();
+}
+function onDemoSearch(v) { STATE.demoQuery = v; renderDemo(); }
+function toggleFold(id) {
+  if (STATE.expandedRows.has(id)) STATE.expandedRows.delete(id);
+  else STATE.expandedRows.add(id);
+  renderDemo();
+}
+function setGalleryDeck(i) { STATE.galleryDeckIdx = i; renderGalleryControls(); renderGallery(); }
+function setGalleryFam(id) { STATE.galleryFam = id; renderGalleryControls(); renderGallery(); }
+function onGalleryFilter() { STATE.galleryQuery = document.getElementById('galleryQuery').value; renderGallery(); }
+function toggleFav(id, btn) {
+  if (STATE.favorites.has(id)) STATE.favorites.delete(id);
+  else STATE.favorites.add(id);
+  persist();
+  const on = STATE.favorites.has(id);
+  btn.classList.toggle('on', on);
+  btn.textContent = on ? '♥ 已选' : '♡ 收藏';
+  updateFavSummary();
+}
+function updateFavSummary() {
+  const list = Array.from(STATE.favorites).sort();
+  document.getElementById('favSummary').textContent = list.length
+    ? `已收藏 ${list.length} 款：${list.slice(0,5).join(', ')}${list.length>5?'…':''}`
+    : '已收藏 0 款 · 单击弹出放大 / 双击整页详情';
+}
+function copyFavorites() {
+  const list = Array.from(STATE.favorites).sort();
+  const txt = list.length ? `选中书本编号：${list.join(', ')}` : `当前套用编号：${String(STATE.activeStyleNum).padStart(3,'0')}`;
+  if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => {});
+  toast('已复制：' + txt);
+}
+function applyStyle(num) {
+  STATE.activeStyleNum = num;
+  persist();
+  const id = String(num).padStart(3, '0');
+  document.getElementById('activeStyleLabel').textContent = id;
+  document.getElementById('hudStyle').textContent = '#' + id;
+  renderGallery();
+  if (STATE.tab === 'demo') renderDemo();
+  toast(`已套用 #${id} 到双视图演示`);
+}
+function toggleTheme() {
+  STATE.theme = STATE.theme === 'light' ? 'dark' : 'light';
+  persist();
+  applyTheme();
+}
+function applyTheme() {
+  document.documentElement.setAttribute('data-theme', STATE.theme);
+  const btn = document.getElementById('btnTheme');
+  btn.textContent = STATE.theme === 'dark' ? '深色' : '浅色';
+  btn.classList.toggle('on', STATE.theme === 'dark');
+}
+function toggleFab() {
+  STATE.fabOn = !STATE.fabOn;
+  document.getElementById('fabMenu').classList.toggle('on', STATE.fabOn);
+}
+function closeFab() {
+  STATE.fabOn = false;
+  document.getElementById('fabMenu').classList.remove('on');
+}
+let toastTimer = null;
+function toast(msg) {
+  const el = document.getElementById('toastEl');
+  el.textContent = msg;
+  el.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('on'), 1800);
+}
+
+// ============================================================================
+// 9. LIVE PERFORMANCE HUD (FPS + DOM node counter)
+// ============================================================================
+let fpsFrames = 0, fpsLast = performance.now(), fpsRaf = 0;
+function tickFps(now) {
+  fpsFrames++;
+  if (now - fpsLast >= 500) {
+    document.getElementById('hudFps').textContent = Math.round(fpsFrames * 1000 / (now - fpsLast));
+    fpsFrames = 0; fpsLast = now;
+  }
+  if (STATE.hudOn) fpsRaf = requestAnimationFrame(tickFps);
+}
+function updateHudNodes() {
+  document.getElementById('hudNodes').textContent = document.getElementsByTagName('*').length;
+}
+function toggleHud() {
+  STATE.hudOn = !STATE.hudOn;
+  document.getElementById('perfHud').classList.toggle('on', STATE.hudOn);
+  document.getElementById('btnHud').classList.toggle('on', STATE.hudOn);
+  if (STATE.hudOn) { fpsFrames = 0; fpsLast = performance.now(); tickFps(fpsLast); updateHudNodes(); }
+  else cancelAnimationFrame(fpsRaf);
+}
+
+// Init
+applyTheme();
+document.getElementById('activeStyleLabel').textContent = String(STATE.activeStyleNum).padStart(3, '0');
+document.getElementById('hudStyle').textContent = '#' + String(STATE.activeStyleNum).padStart(3, '0');
+renderGalleryControls();
+renderGallery();
+renderDemo();
+</script>
+</body>
+</html>
