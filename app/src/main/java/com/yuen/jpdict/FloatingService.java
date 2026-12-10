@@ -67,6 +67,7 @@ public class FloatingService extends Service {
     private WindowManager wm;
     private View bubble;
     private WindowManager.LayoutParams bubbleLp;
+    private final DisplayMetrics screen = new DisplayMetrics();
 
     private OcrPickupController pickup;
 
@@ -177,7 +178,7 @@ public class FloatingService extends Service {
         }
     };
 
-    private final Runnable bubbleAppearanceListener = this::applyBubbleAppearance;
+    private final Runnable bubbleAppearanceListener = () -> syncBubble(!FloatingBubbleAppearance.isPreviewing());
 
     @Override public void onCreate() {
         super.onCreate();
@@ -417,13 +418,11 @@ public class FloatingService extends Service {
     }
 
     private void showBubble() {
-        if (bubble != null) return;
+        if (bubble != null) { removeBubbleProxyIfUnused(); syncBubble(false); return; }
 
         wm = (WindowManager)getSystemService(WINDOW_SERVICE);
 
         FrameLayout bubbleView = createBubbleVisual();
-
-        bubble = bubbleView;
 
         int bubbleSize = FloatingBubbleAppearance.sizePx(this);
         bubbleLp = new WindowManager.LayoutParams(
@@ -435,14 +434,10 @@ public class FloatingService extends Service {
         configureBubbleWindow(bubbleLp);
         bubbleLp.gravity = Gravity.TOP | Gravity.START;
 
-        SharedPreferences sp = getSharedPreferences("float_pos", MODE_PRIVATE);
-        DisplayMetrics dm = getResources().getDisplayMetrics();
-        bubbleLp.x = sp.getInt("x", Math.max(0, dm.widthPixels - bubbleLp.width - dp(20)));
-        bubbleLp.y = sp.getInt("y", Math.max(dp(120), dm.heightPixels / 2));
+        clampBubble(false);
 
         if (pickup == null) pickup = new OcrPickupController(this, new OcrPickupController.Host() {
             private int screenOffsetX, screenOffsetY;
-            private final DisplayMetrics screen = new DisplayMetrics();
             private final Rect movedPosition = new Rect();
             @Override public View anchor() { return bubbleTopProxy != null ? bubbleTopProxy : bubble; }
             @Override public Rect position() {
@@ -468,16 +463,15 @@ public class FloatingService extends Service {
                 movedPosition.set(left, top, left + bubbleLp.width, top + bubbleLp.height);
                 return movedPosition;
             }
-            @Override public void save() {
-                getSharedPreferences("float_pos", MODE_PRIVATE).edit().putInt("x", bubbleLp.x).putInt("y", bubbleLp.y).apply();
-            }
+            @Override public void save() { saveBubblePos(); }
             @Override public void tap() {
                 if (lookupOverlay != null) closeLookupOverlay(); else toggleSearchPanel();
             }
             @Override public void lookup(String text) { removeSearchPanel(); openOcrLookupPopup(text); }
         });
-        bubble.setOnTouchListener(pickup.listener());
-        wm.addView(bubble, bubbleLp);
+        bubbleView.setOnTouchListener(pickup.listener());
+        wm.addView(bubbleView, bubbleLp);
+        bubble = bubbleView;
     }
 
     private void toggleSearchPanel() {
@@ -730,20 +724,31 @@ public class FloatingService extends Service {
         }
     }
 
-    private void applyBubbleAppearance() {
+    private SharedPreferences bubblePos() { return getSharedPreferences("float_pos", MODE_PRIVATE); }
+
+    private void saveBubblePos() {
+        if (bubbleLp != null) bubblePos().edit().putInt("x", bubbleLp.x).putInt("y", bubbleLp.y).apply();
+    }
+
+    private void clampBubble(boolean save) {
+        if (bubbleLp == null || wm == null) return;
+        wm.getDefaultDisplay().getRealMetrics(screen);
+        SharedPreferences sp = bubblePos();
+        int maxX = Math.max(0, screen.widthPixels - bubbleLp.width);
+        int maxY = Math.max(0, screen.heightPixels - bubbleLp.height);
+        bubbleLp.x = Math.max(0, Math.min(sp.getInt("x", Math.max(0, maxX - dp(20))), maxX));
+        bubbleLp.y = Math.max(0, Math.min(sp.getInt("y", Math.max(dp(120), screen.heightPixels / 2)), maxY));
+        if (save) saveBubblePos();
+    }
+
+    private void syncBubble(boolean save) {
         if (bubble == null || bubbleLp == null || wm == null) return;
         FloatingBubbleAppearance.Config config = FloatingBubbleAppearance.current(this);
         int size = config.sizePx(this);
         FloatingBubbleAppearance.applyVisual((FrameLayout)bubble, config);
         bubbleLp.width = size;
         bubbleLp.height = size;
-        DisplayMetrics dm = getResources().getDisplayMetrics();
-        android.content.SharedPreferences position = getSharedPreferences("float_pos", MODE_PRIVATE);
-        // A larger draft may need to fit on screen; retain the user's saved anchor for rollback.
-        bubbleLp.x = Math.max(0, Math.min(position.getInt("x", bubbleLp.x), dm.widthPixels - size));
-        bubbleLp.y = Math.max(0, Math.min(position.getInt("y", bubbleLp.y), dm.heightPixels - size));
-        if (!FloatingBubbleAppearance.isPreviewing()) position.edit()
-                .putInt("x", bubbleLp.x).putInt("y", bubbleLp.y).apply();
+        clampBubble(save);
         setOriginalBubbleProxyCovered(bubbleTopProxy != null);
         if (bubbleTopProxy != null && bubbleTopProxyLp != null) {
             FloatingBubbleAppearance.applyVisual((FrameLayout)bubbleTopProxy, config);
@@ -1891,6 +1896,7 @@ public class FloatingService extends Service {
     @Override public void onConfigurationChanged(Configuration configuration) {
         super.onConfigurationChanged(configuration);
         if (pickup != null) pickup.cancel();
+        syncBubble(false);
         if (searchPanel != null) {
             // Native layout dimensions are created in pixels. Recreate the
             // search surface for density/font changes, retaining its draft
@@ -1952,7 +1958,7 @@ public class FloatingService extends Service {
                     && intent.getBooleanExtra(EXTRA_LOOKUP_HOSTED, false)
                     && session != null) activeHostSession = session;
         }
-        if (bubble == null && Settings.canDrawOverlays(this)) showBubble();
+        if ((bubble == null || intent == null || intent.getAction() == null) && Settings.canDrawOverlays(this)) showBubble();
 
         if (intent != null && FloatingSearchRoutes.ACTION_OPEN_PAGE.equals(intent.getAction())) {
             openSearchPage(intent.getStringExtra(FloatingSearchRoutes.EXTRA_PAGE), intent.getBooleanExtra(
