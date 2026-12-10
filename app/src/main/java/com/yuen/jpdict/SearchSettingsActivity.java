@@ -175,20 +175,20 @@ public final class SearchSettingsActivity extends FloatingSearchPageActivity {
     private void addIdentityCard(LinearLayout content) {
         LinearLayout card = new LinearLayout(this);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(18), dp(16), dp(18), dp(16));
+        card.setPadding(dp(18), dp(14), dp(18), dp(14));
         card.setBackground(ripple(Color.WHITE, 20));
-        TextView avatar = text("JP", 25, Color.WHITE, false);
+        TextView avatar = text("JP", 21, Color.WHITE, false);
         avatar.setGravity(Gravity.CENTER);
-        GradientDrawable portrait = shape(BLUE, 32);
+        GradientDrawable portrait = shape(BLUE, 26);
         portrait.setStroke(dp(2), AppTheme.LINE);
         avatar.setBackground(portrait);
-        card.addView(avatar, new LinearLayout.LayoutParams(dp(64), dp(64)));
+        card.addView(avatar, new LinearLayout.LayoutParams(dp(52), dp(52)));
         LinearLayout labels = labels("JP Native", "本机查询", 17, true);
         labels.setPadding(dp(18), 0, 0, 0);
         card.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
         card.setContentDescription("本机查询资料");
         card.setOnClickListener(v -> showInfo("本机查询", "jpdict 使用本机设置和查询记录，无需账户登录。私密模式不保存查询历史。"));
-        card.setMinimumHeight(dp(108));
+        card.setMinimumHeight(dp(86));
         content.addView(card, new LinearLayout.LayoutParams(-1, -2));
     }
 
