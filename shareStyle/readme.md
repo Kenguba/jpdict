@@ -38,7 +38,7 @@
 | ht | 高度 height | ht44 |
 | ic | 图标尺寸 icon size | ic24 |
 | tp | 触控热区 touch target | tp48 = 热区下限 48 |
-| fs | 字号 font size | fs20 |
+| fs | 字号 font size | fs17 |
 | fw | 字重 font weight | fw700 |
 | lh | 行高 line height（倍数 ×10） | lh15 = 行高 1.5 |
 | sh | 阴影档位 shadow tier | sh0 无影 / sh1 柔影 / sh2 浮层影 |
@@ -163,8 +163,8 @@ el 只管谁压谁（绘制先后），影子长相归 sh。同屏多层共存�
 
 | 令牌 | 值 | 用处 |
 |---|---|---|
-| fs20 | 20 | 页面标题（自研头部标题） |
-| fsTitle | 20（= fs20） | 标题的语义名 |
+| fs17 | 17 | 页面标题（自研头部标题） |
+| fsTitle | 17（= fs17） | 标题的语义名 |
 | fs16 | 16 | 正文（阅读型与常规界面） |
 | fsBody | 16（= fs16） | 正文的语义名 |
 | fsCap | 登记 | 小字、标签（字阶待登记） |
