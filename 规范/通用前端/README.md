@@ -1,10 +1,10 @@
 # 仓库通用的前端规范（移动端总入口）
 
 > **边界声明**：本规范为**手机端（Mobile）**适配，涵盖 **iOS 与 Android**（含平台专属差异），**不适用于 Web 网页端**（Web 端留待后续渐进调整，当前不硬套）。
-> - `spec-version`: `v1.0.0`
+> - `spec-version`: `v1.0.1`
 > - `source-of-truth`: `useful-all`（`规范/通用前端/`）
 > - `updated`: `2026-12-12`
-> - `origin`: `useful-all` / `jpdict-android` / `anki-android` 四仓现状审计定版
+> - `origin`: `useful-all` / `jpdict-android` / `anki-android` / `jpcard-mix` 四仓现状审计定版
 
 本文件是移动端通用前端规范的**唯一入口**。各仓 `AGENTS.md`、根 `README.md` 与其他规范只指向本文件，**禁直接指向下级按需文件**；任务先读本入口与本仓 `仓间差异.md`，再按分流表按需加载。
 
@@ -15,13 +15,13 @@
 | `useful-all` | `frontend/pages/mail-inbox-source/mobile/Android/` | 全适用（主源） | Jmail 手机端全适用；mail 网页暂不套用 |
 | `jpdict-android` | 仓根目录（Android 工程） | 全适用 | 兼守源码 $\le 35\text{ MiB}$ / APK $\le 30\text{ MiB}$ 红线 |
 | `anki-android` | 仓根目录（Android 工程） | 全适用 | 保持线性历史，不动上游英文 `README.md` 正文 |
-| `jpcard-mix` | 阶段一不落本目录 | 部分适用 | 策略模式与导入导出适用；通用风格不全适用，白名单认领 |
+| `jpcard-mix` | 仓根目录 | 部分适用 | 策略模式与导入导出认领；通用风格不全适用，慢慢调整总结，白名单认领见本仓 `仓间差异.md` |
 
 ## 二、入口分流表（按需加载，禁全量通读）
 
 | 任务命中场景 | 必读按需文件 | 协同指针（触及时读） | 明确禁读 |
 |---|---|---|---|
-| UI 规则、UX 体验、IxD 交互、手势、安全区、弹窗键盘、iOS/Android 平台区别 | `UI-UX-IxD设计规范.md` + `仓间差异.md` | 静态数值 → 本仓 `shareStyle/readme.md`（路径见本仓 `AGENTS.md`）；输入框 → `shareStyle/输入框语义.md` | 不读 `通用页面.md`、`通用逻辑与设计模式.md` |
+| UI 规则、UX 体验、IxD 交互、手势、安全区、弹窗键盘、iOS/Android 平台区别 | `UI-UX-IxD设计规范.md` + `仓间差异.md` | 静态数值 → 本仓 `shareStyle/readme.md`（路径见本仓 `AGENTS.md`）；输入框 → 与本仓 `shareStyle/readme.md` 同目录的 `输入框语义.md` | 不读 `通用页面.md`、`通用逻辑与设计模式.md` |
 | 开发、对齐或移植「滑动分界线」「侧边栏模式」通用页面 | `通用页面.md` + `仓间差异.md` | 平台手势 → `UI-UX-IxD设计规范.md`；存储/导出 → `通用逻辑与设计模式.md` | 未涉不读 |
 | 分层返回、预返回、三区存储、设置导入导出、设计模式 | `通用逻辑与设计模式.md` + `仓间差异.md` | 无 | 不读 `通用页面.md`、`UI-UX-IxD设计规范.md` |
 | 跨仓同步、查哪仓未实现、新增通用条文 | 仅读本 `README.md` + 各仓 `仓间差异.md` | 仅打开变更涉及的单份正本 | 禁全量通读 4 份 |
@@ -48,5 +48,5 @@
 ## 四、`x-` 差异与跨仓同步纪律
 
 1. **正交划界**：`[iOS]`/`[Android]` 仅标系统级差异（三仓共享，写正本）；`x-` 仅标单仓业务/历史差异（只写本仓 `仓间差异.md`，写明哪仓、差什么、为什么）。未标 `x-` 而三仓不一致即缺陷。
-2. **四正本逐字一致**：前 4 份在 `useful-all`、`jpdict-android`、`anki-android` 与网盘**逐字一致**，以 `useful-all` 为主源；改主源后同步他仓与网盘并核验 SHA-256。
+2. **四正本逐字一致**：前 4 份在 `useful-all`、`jpdict-android`、`anki-android`、`jpcard-mix` 与网盘**逐字一致**，以 `useful-all` 为主源；改主源后同步他仓与网盘并核验 SHA-256。
 3. **台账独立与解耦施工**：`仓间差异.md` 单仓维护、不同步覆盖，未实现项如实标 `未实现`。规范同步与代码施工解耦（规范先行 0 B，代码齐平按仓另批）；每次同步报：条目 ID 与版本、仓库与网盘哈希、各仓未实现清单、新增 `x-` 项。

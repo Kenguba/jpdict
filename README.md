@@ -10,6 +10,7 @@
 | **架构设计、35 MiB 源码 / 30 MiB APK 预算** | [`docs/engineering-guidelines.md`](docs/engineering-guidelines.md) | 原生 Java 等价分层与体积硬约束 |
 | **当前功能、OCR / MDX / 词库导入 / 缓存** | [`docs/implementation-reference.md`](docs/implementation-reference.md) | 实现细节与兼容行为（按模块查段落，不全文读） |
 | **界面视觉、颜色、手势与交互** | [`style.md`](style.md) | 改 UI 时必读；专项功能继续按需进 `docs/style/` |
+| **手机端通用前端规范** | [`规范/通用前端/README.md`](规范/通用前端/README.md) | 仅适用 Mobile 端，入口分流按需加载，不直接读其下子文件 |
 | **历史测试与已验证记录** | [`docs/verification-history.md`](docs/verification-history.md) | 仅查历史基线或回归口径时按需读取 |
 | **对抗式开发审查** | [`DEVELOPMENT_ADVERSARIAL_REVIEW.md`](DEVELOPMENT_ADVERSARIAL_REVIEW.md) | **仅当用户当次明确要求“对抗式审查”等时启用** |
 | **构建、版本、ABI、签名与 Release** | [`.agents/skills/jpdict-release/SKILL.md`](.agents/skills/jpdict-release/SKILL.md) | **仅明确构建或发布任务时启用** |
