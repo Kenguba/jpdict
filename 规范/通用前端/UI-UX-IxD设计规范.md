@@ -1,7 +1,7 @@
 # UI / UX / IxD 移动端设计规范（按需加载）
 
 > **边界声明**：本规范为**手机端（Mobile）**适配，涵盖 **iOS 与 Android**，**不适用于 Web 网页端**。
-> - `spec-version`: `v1.0.1`
+> - `spec-version`: `v1.0.2`
 > - `source-of-truth`: `useful-all`（`规范/通用前端/UI-UX-IxD设计规范.md`）
 > - `updated`: `2026-12-12`
 > - `origin`: `useful-all` / `jpdict-android` / `anki-android` / `jpcard-mix` 四仓现状审计定版
